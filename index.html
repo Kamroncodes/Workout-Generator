@@ -130,7 +130,13 @@ button:disabled { opacity: .4; cursor: default; }
 .note:empty { display: none; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }
 .ex-preview, .video { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
-.ex-preview iframe, .ex-preview > div, .video iframe, .video > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.ex-preview > div, .video > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* The player is taller than the box it sits in. YouTube centres the video in it, so the video fills the
+   box while YouTube's title bar (top) and logo and controls (bottom) fall in the hidden extra space.
+   Taps are ignored so they can't bring the controls back or open YouTube. */
+.ex-preview iframe, .video iframe {
+  position: absolute; left: 0; width: 100%; top: -80px; height: calc(100% + 160px); border: 0; pointer-events: none;
+}
 .preview-msg { display: flex; align-items: center; justify-content: center; padding: 16px; color: #fff; font-size: 14px; text-align: center; }
 
 /* ---- settings (steppers) ---- */
@@ -1033,6 +1039,11 @@ button:disabled { opacity: .4; cursor: default; }
     m.textContent = "YouTube wouldn't play this clip here.";
   }
   function clearVideoError(box) { var m = box.querySelector('.yt-error'); if (m) m.parentNode.removeChild(m); }
+  // YouTube can switch captions on from the viewer's settings; turn them off again for every clip.
+  function noCaptions(p) {
+    try { p.unloadModule('captions'); } catch (e) {}
+    try { p.unloadModule('cc'); } catch (e) {}
+  }
   function failMsg(box) {
     box.innerHTML = '';
     var msg = document.createElement('div'); msg.className = 'preview-msg';
@@ -1078,11 +1089,13 @@ button:disabled { opacity: .4; cursor: default; }
       if (preview !== mine) return;
       mine.player = new YT.Player(host, {
         videoId: ex.video,
-        playerVars: { start: ex.start, end: ex.end, autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1 },
+        playerVars: { start: ex.start, end: ex.end, autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, cc_load_policy: 0, iv_load_policy: 3, disablekb: 1, fs: 0 },
         events: {
-          onReady: function (e) { e.target.mute(); e.target.playVideo(); },
+          onReady: function (e) { noCaptions(e.target); e.target.mute(); e.target.playVideo(); },
           onError: function () { if (preview === mine) videoError(box); },
+          onApiChange: function (e) { noCaptions(e.target); },
           onStateChange: function (e) {
+            if (e.data === YT.PlayerState.PLAYING) noCaptions(e.target);
             if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ex.start, true); e.target.playVideo(); }
           }
         }
@@ -1571,11 +1584,13 @@ button:disabled { opacity: .4; cursor: default; }
       var host = document.createElement('div'); box.appendChild(host);
       mine.player = new YT.Player(host, {
         videoId: mine.ex.video,
-        playerVars: { start: mine.ex.start, end: mine.ex.end, autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1 },
+        playerVars: { start: mine.ex.start, end: mine.ex.end, autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, cc_load_policy: 0, iv_load_policy: 3, disablekb: 1, fs: 0 },
         events: {
-          onReady: function (e) { mine.ready = true; if (mine.ex) loadClip(e.target, mine.ex); },
+          onReady: function (e) { mine.ready = true; noCaptions(e.target); if (mine.ex) loadClip(e.target, mine.ex); },
           onError: function () { if (rp === mine) videoError(box); },
+          onApiChange: function (e) { noCaptions(e.target); },
           onStateChange: function (e) {
+            if (e.data === YT.PlayerState.PLAYING) noCaptions(e.target);
             if (e.data === YT.PlayerState.ENDED && mine.ex) { e.target.seekTo(mine.ex.start, true); e.target.playVideo(); }
           }
         }
