@@ -155,6 +155,9 @@ button:disabled { opacity: .4; cursor: default; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--off); border: 1px solid var(--off); border-radius: 999px; padding: 3px 9px; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+.ex-preview { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
+.ex-preview iframe, .ex-preview > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.ex-preview .preview-msg { display: flex; align-items: center; justify-content: center; padding: 12px; color: #fff; font-size: 14px; text-align: center; }
 @media (max-height: 700px) { .time { font-size: 88px; } .dial { width: min(100%, 240px); } }
 @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
 </style>
@@ -468,6 +471,7 @@ button:disabled { opacity: .4; cursor: default; }
   // ---- tabs ----
   function showTab(which) {
     var ex = which === 'ex';
+    if (!ex) closePreview();
     $('timerView').hidden = ex;
     $('exView').hidden = !ex;
     $('tabTimer').setAttribute('aria-selected', String(!ex));
@@ -690,7 +694,68 @@ button:disabled { opacity: .4; cursor: default; }
     return null;
   }
 
+  // ---- clip preview: one muted, looping YouTube player at a time ----
+  var ytReady = null;
+  function loadYT() {
+    if (ytReady) return ytReady;
+    ytReady = new Promise(function (resolve, reject) {
+      if (window.YT && window.YT.Player) return resolve();
+      var prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () { if (prev) prev(); resolve(); };
+      var sc = document.createElement('script');
+      sc.src = 'https://www.youtube.com/iframe_api';
+      sc.onerror = function () { ytReady = null; reject(); };
+      document.head.appendChild(sc);
+    });
+    return ytReady;
+  }
+
+  var preview = null; // { id, box, btn, player, poll }
+  function closePreview() {
+    if (!preview) return;
+    var p = preview; preview = null;
+    if (p.poll) clearInterval(p.poll);
+    try { if (p.player && p.player.destroy) p.player.destroy(); } catch (e) {}
+    if (p.box && p.box.parentNode) p.box.parentNode.removeChild(p.box);
+    if (p.btn) p.btn.textContent = 'Preview';
+  }
+  function openPreview(ex, card, before, btn) {
+    var same = preview && preview.id === ex.id;
+    closePreview();
+    if (same) return; // tapping the open card's button just closes it
+    var box = document.createElement('div'); box.className = 'ex-preview';
+    var host = document.createElement('div'); box.appendChild(host);
+    card.insertBefore(box, before);
+    btn.textContent = 'Hide preview';
+    var mine = preview = { id: ex.id, box: box, btn: btn, player: null, poll: null };
+    loadYT().then(function () {
+      if (preview !== mine) return;
+      mine.player = new YT.Player(host, {
+        videoId: ex.video,
+        playerVars: { start: ex.start, end: ex.end, autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1 },
+        events: {
+          onReady: function (e) { e.target.mute(); e.target.playVideo(); },
+          onStateChange: function (e) {
+            if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ex.start, true); e.target.playVideo(); }
+          }
+        }
+      });
+      // Backup loop in case the player runs past the end time without firing ENDED.
+      mine.poll = setInterval(function () {
+        var pl = mine.player;
+        if (pl && pl.getCurrentTime && pl.getCurrentTime() >= ex.end) pl.seekTo(ex.start, true);
+      }, 250);
+    }).catch(function () {
+      if (preview !== mine) return;
+      box.innerHTML = '';
+      var msg = document.createElement('div'); msg.className = 'preview-msg';
+      msg.textContent = "Couldn't load the preview. Check your connection and try again.";
+      box.appendChild(msg);
+    });
+  }
+
   function renderEx() {
+    closePreview();
     var list = $('exList');
     list.innerHTML = '';
     renderFilter();
@@ -715,6 +780,8 @@ button:disabled { opacity: .4; cursor: default; }
       var watch = document.createElement('a'); watch.className = 'btn primary';
       watch.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(ex.video) + '&t=' + ex.start + 's';
       watch.target = '_blank'; watch.rel = 'noopener'; watch.textContent = 'Watch clip';
+      var prevBtn = document.createElement('button'); prevBtn.type = 'button'; prevBtn.className = 'btn'; prevBtn.textContent = 'Preview';
+      prevBtn.addEventListener('click', function () { openPreview(ex, card, acts, prevBtn); });
       var edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn'; edit.textContent = 'Edit';
       edit.addEventListener('click', function () { openForm(ex); });
       var del = document.createElement('button'); del.type = 'button'; del.className = 'btn danger'; del.textContent = 'Delete';
@@ -722,7 +789,7 @@ button:disabled { opacity: .4; cursor: default; }
         exercises = exercises.filter(function (x) { return x.id !== ex.id; });
         saveEx(); renderEx();
       });
-      acts.appendChild(watch); acts.appendChild(edit); acts.appendChild(del);
+      acts.appendChild(prevBtn); acts.appendChild(watch); acts.appendChild(edit); acts.appendChild(del);
       card.appendChild(h);
       if ((ex.tags || []).length) card.appendChild(tagRow);
       card.appendChild(meta); card.appendChild(acts);

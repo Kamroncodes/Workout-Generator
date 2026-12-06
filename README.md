@@ -7,7 +7,7 @@ You keep a library of exercises, each linked to a short YouTube clip that demons
 ## Current features
 
 - **Interval timer:** on and off intervals with a set number of rounds (40 s on, 20 s off and 8 rounds by default), a 3-second get-ready countdown, a beep at the halfway point, and beeps and vibration at each change. The screen stays awake while the timer runs.
-- **Exercise library:** add, edit and delete exercises, each with a YouTube clip and its start and end times, and filter them by type (Upper-Body, Lower-Body, Core, Back, HIIT, Full-Body, Dynamic-Stretch, Static-Stretch). The app comes with a starter set of 53 exercises.
+- **Exercise library:** add, edit and delete exercises (tap Preview to watch the clip muted and on loop, right in the list), each with a YouTube clip and its start and end times, and filter them by type (Upper-Body, Lower-Body, Core, Back, HIIT, Full-Body, Dynamic-Stretch, Static-Stretch). The app comes with a starter set of 53 exercises.
 
 Settings and exercises are saved on the device.
 
