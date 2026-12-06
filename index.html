@@ -1392,6 +1392,16 @@ button:disabled { opacity: .4; cursor: default; }
       { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 2, any: ['Full-Body', 'Upper-Body', 'Lower-Body', 'Core', 'Back', 'HIIT'], none: STRETCH },
       { label: 'More stretches', run: 'Stretch', timer: 'warm', count: 3, any: STRETCH }
     ]
+  }, {
+    id: 'headtotoe', name: 'Head to toe', desc: '3 warm-up stretches, then 2 each of lower body, core, back, upper body and full body', color: 'var(--red-dark)',
+    sections: [
+      { label: 'Warm-up', run: 'Warm-up', timer: 'warm', count: 3, any: STRETCH },
+      { label: 'Lower body', run: 'Lower body', timer: 'ex', count: 2, any: ['Lower-Body'], none: STRETCH },
+      { label: 'Core', run: 'Core', timer: 'ex', count: 2, any: ['Core'], none: STRETCH },
+      { label: 'Back', run: 'Back', timer: 'ex', count: 2, any: ['Back'], none: STRETCH },
+      { label: 'Upper body', run: 'Upper body', timer: 'ex', count: 2, any: ['Upper-Body'], none: STRETCH },
+      { label: 'Full body', run: 'Full body', timer: 'ex', count: 2, any: ['Full-Body'], none: STRETCH }
+    ]
   }];
   var workout = null; // { tpl, slots: [exercise id or null] }
 

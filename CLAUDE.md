@@ -19,6 +19,7 @@ Design: colours come from bumper plates (red on, blue off, yellow get ready, gre
 - Template 1, "Upper Body": 3 warm-up slots (Dynamic-Stretch or Static-Stretch), then 8 main slots (Back, Upper-Body, Full-Body or Core, no stretches, at least 3 Upper-Body). No exercise repeats within a workout. Swap rerolls one slot and keeps the rules.
 - Template 2, "Full body": 3 warm-up slots (stretches), then 8 main slots (Full-Body, Upper-Body, Lower-Body, Core, Back or HIIT, no stretches), with at least 3 Full-Body, 1 Lower-Body, 1 Upper-Body and 1 Core.
 - Template 3, "Mobility": 3 stretches, then 2 exercises (any, no stretches), then 3 more stretches. Both stretch sections use the `warm` timer, so changing its rounds changes both blocks.
+- Template 4, "Head to toe": 3 warm-up stretches, then 2 each of Lower-Body, Core, Back, Upper-Body and Full-Body (no stretches), one section per body part, all on the `ex` timer, so its rounds setting is per section (changing it changes every body-part block).
 - When the library can't meet a minimum, the app shows just "Not enough exercises." (the user's choice). Swap enforces each minimum up to the number of matching exercises in the library.
 
 Robustness notes:
