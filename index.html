@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rep Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one phone-width column. Big countdown ring on top, settings in the middle, controls pinned at the bottom. */
+:root {
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --ink: #1b1d22;
+  --muted: #666a73;
+  --line: #dcd8d0;
+  --on: #d9400b;      /* work interval */
+  --off: #0b7a8c;     /* rest interval */
+  --ready: #a9780a;   /* get-ready countdown */
+  --font-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+  --font-body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --phase: var(--muted);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --surface: #1f2228; --ink: #f1efea; --muted: #9a9ea8; --line: #323640;
+    --on: #ff6a3d; --off: #35c2d6; --ready: #f0b429;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171b; --surface: #1f2228; --ink: #f1efea; --muted: #9a9ea8; --line: #323640;
+  --on: #ff6a3d; --off: #35c2d6; --ready: #f0b429;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+}
+.app {
+  height: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+header { display: flex; justify-content: space-between; align-items: baseline; }
+h1 { font: 700 22px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; margin: 0; }
+.round-label { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.dial {
+  position: relative;
+  width: min(100%, 300px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  flex: 0 1 auto;
+}
+.dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.track { fill: none; stroke: var(--line); stroke-width: 12; }
+.bar { fill: none; stroke: var(--phase); stroke-width: 12; stroke-linecap: round; transition: stroke .2s; }
+.dial-text {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.phase { font: 700 22px/1 var(--font-display); letter-spacing: .2em; text-transform: uppercase; color: var(--phase); }
+.time { font: 700 112px/1 var(--font-display); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.next { font-size: 14px; color: var(--muted); height: 18px; margin-top: 4px; }
+
+.settings {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 4px 16px;
+}
+.row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; gap: 12px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row label { font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper button {
+  width: 44px; height: 44px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  font: 600 22px/1 var(--font-body); cursor: pointer;
+}
+.stepper input {
+  width: 64px; height: 44px; text-align: center;
+  font: 700 26px/1 var(--font-display); font-variant-numeric: tabular-nums;
+  color: var(--ink); background: transparent;
+  border: 1px solid var(--line); border-radius: 12px;
+  -moz-appearance: textfield;
+}
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.unit { width: 28px; font-size: 13px; color: var(--muted); }
+.settings.locked { opacity: .5; pointer-events: none; }
+
+.controls { margin-top: auto; display: flex; gap: 10px; }
+.controls button {
+  height: 60px; border-radius: 16px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink);
+  font: 700 20px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+}
+.controls .main { flex: 1; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.controls .side { width: 84px; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--off); outline-offset: 2px; }
+button:disabled { opacity: .4; cursor: default; }
+.tabs { display: flex; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.tabs button {
+  flex: 1; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--muted);
+  font: 700 17px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+}
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.view { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.view[hidden] { display: none; }
+#exView { overflow-y: auto; }
+.ex-list { display: flex; flex-direction: column; gap: 10px; }
+.ex-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ex-name { font: 700 24px/1.1 var(--font-display); letter-spacing: .02em; margin: 0; }
+.ex-meta { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ex-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); font: 600 15px/1 var(--font-body);
+  cursor: pointer; display: inline-flex; align-items: center; text-decoration: none;
+}
+.btn.primary { background: var(--off); border-color: var(--off); color: #fff; }
+.btn.danger { color: var(--on); }
+.ex-form { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ex-form[hidden] { display: none; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.field input[type="text"], .field input[type="url"] {
+  height: 44px; border-radius: 12px; border: 1px solid var(--line); padding: 0 12px;
+  background: var(--bg); color: var(--ink); font: 400 16px var(--font-body);
+}
+.field-row { display: flex; gap: 10px; }
+.field-row .field { flex: 1; }
+.hint { font-size: 13px; color: var(--muted); font-weight: 400; }
+.err { font-size: 14px; color: var(--on); min-height: 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); font: 600 14px/1 var(--font-body); cursor: pointer;
+}
+.chip[aria-pressed="true"] { background: var(--off); border-color: var(--off); color: #fff; }
+.filter { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; flex: 0 0 auto; }
+.filter .chip { flex: 0 0 auto; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--off); border: 1px solid var(--off); border-radius: 999px; padding: 3px 9px; }
+.empty { color: var(--muted); text-align: center; padding: 24px 0; }
+@media (max-height: 700px) { .time { font-size: 88px; } .dial { width: min(100%, 240px); } }
+@media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>Rep Timer</h1>
+    <span class="round-label" id="roundLabel">8 rounds</span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabTimer" aria-selected="true">Timer</button>
+    <button type="button" role="tab" id="tabEx" aria-selected="false">Exercises</button>
+  </nav>
+
+  <div class="view" id="timerView">
+  <section class="dial" aria-live="off">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="track" cx="100" cy="100" r="90"/>
+      <circle class="bar" id="bar" cx="100" cy="100" r="90"/>
+    </svg>
+    <div class="dial-text">
+      <div class="phase" id="phase">Ready</div>
+      <div class="time" id="time" role="timer">40</div>
+      <div class="next" id="next">Next: 20s rest</div>
+    </div>
+  </section>
+
+  <section class="settings" id="settings">
+    <div class="row">
+      <label for="onInput"><span class="dot" style="background:var(--on)"></span>On</label>
+      <div class="stepper">
+        <button type="button" data-step="-5" data-for="onInput" aria-label="Decrease on time by 5 seconds">&minus;</button>
+        <input id="onInput" type="number" inputmode="numeric" min="1" max="999" value="40">
+        <button type="button" data-step="5" data-for="onInput" aria-label="Increase on time by 5 seconds">+</button>
+        <span class="unit">sec</span>
+      </div>
+    </div>
+    <div class="row">
+      <label for="offInput"><span class="dot" style="background:var(--off)"></span>Off</label>
+      <div class="stepper">
+        <button type="button" data-step="-5" data-for="offInput" aria-label="Decrease off time by 5 seconds">&minus;</button>
+        <input id="offInput" type="number" inputmode="numeric" min="0" max="999" value="20">
+        <button type="button" data-step="5" data-for="offInput" aria-label="Increase off time by 5 seconds">+</button>
+        <span class="unit">sec</span>
+      </div>
+    </div>
+    <div class="row">
+      <label for="roundsInput"><span class="dot" style="background:var(--muted)"></span>Rounds</label>
+      <div class="stepper">
+        <button type="button" data-step="-1" data-for="roundsInput" aria-label="Fewer rounds">&minus;</button>
+        <input id="roundsInput" type="number" inputmode="numeric" min="1" max="99" value="8">
+        <button type="button" data-step="1" data-for="roundsInput" aria-label="More rounds">+</button>
+        <span class="unit"></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button type="button" class="side" id="resetBtn">Reset</button>
+    <button type="button" class="main" id="startBtn">Start</button>
+    <button type="button" class="side" id="skipBtn" disabled>Skip</button>
+  </div>
+  </div>
+
+  <div class="view" id="exView" hidden>
+    <div class="ex-actions"><button type="button" class="btn primary" id="addExBtn">Add exercise</button></div>
+
+    <form class="ex-form" id="exForm" hidden>
+      <div class="field">
+        <label for="exName">Exercise name</label>
+        <input type="text" id="exName" placeholder="Push-up" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="exUrl">YouTube link</label>
+        <input type="url" id="exUrl" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="exStart">Clip start</label>
+          <input type="text" id="exStart" placeholder="3:20" inputmode="numeric" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="exEnd">Clip end</label>
+          <input type="text" id="exEnd" placeholder="3:25" inputmode="numeric" autocomplete="off">
+        </div>
+      </div>
+      <div class="hint">Times as minutes:seconds, or just seconds.</div>
+      <div class="field">
+        <span id="exTagsLabel">Type</span>
+        <div class="chips" id="exTagPick" role="group" aria-labelledby="exTagsLabel"></div>
+      </div>
+      <div class="err" id="exErr" role="alert"></div>
+      <div class="ex-actions">
+        <button type="submit" class="btn primary" id="exSave">Save</button>
+        <button type="button" class="btn" id="exCancel">Cancel</button>
+      </div>
+    </form>
+
+    <div class="filter" id="exFilter" role="group" aria-label="Filter by type"></div>
+    <div class="ex-list" id="exList"></div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var READY_SECONDS = 3;
+  var CIRC = 2 * Math.PI * 90;
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    on: $('onInput'), off: $('offInput'), rounds: $('roundsInput'),
+    bar: $('bar'), phase: $('phase'), time: $('time'), next: $('next'),
+    start: $('startBtn'), reset: $('resetBtn'), skip: $('skipBtn'),
+    settings: $('settings'), roundLabel: $('roundLabel')
+  };
+  els.bar.style.strokeDasharray = CIRC;
+
+  // state: idle | ready | on | off | done ; running toggles pause
+  var s = { mode: 'idle', running: false, round: 1, endAt: 0, remainMs: 0, totalMs: 0, lastShown: null };
+  var timerId = null, audio = null, wakeLock = null;
+
+  function clamp(v, lo, hi, dflt) {
+    v = parseInt(v, 10);
+    if (isNaN(v)) v = dflt;
+    return Math.min(hi, Math.max(lo, v));
+  }
+  function cfg() {
+    return {
+      on: clamp(els.on.value, 1, 999, 40),
+      off: clamp(els.off.value, 0, 999, 20),
+      rounds: clamp(els.rounds.value, 1, 99, 8)
+    };
+  }
+  function save() {
+    try { localStorage.setItem('repTimer', JSON.stringify(cfg())); } catch (e) {}
+  }
+  function load() {
+    try {
+      var c = JSON.parse(localStorage.getItem('repTimer') || 'null');
+      if (c) { els.on.value = c.on; els.off.value = c.off; els.rounds.value = c.rounds; }
+    } catch (e) {}
+  }
+
+  // ---- sound & haptics (only after a tap, so browsers allow audio) ----
+  function beep(freq, ms) {
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      var o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, audio.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.4, audio.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + ms / 1000);
+      o.connect(g); g.connect(audio.destination);
+      o.start(); o.stop(audio.currentTime + ms / 1000 + 0.02);
+    } catch (e) {}
+  }
+  function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+  function keepAwake(on) {
+    try {
+      if (on && navigator.wakeLock) {
+        navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {});
+      } else if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
+    } catch (e) {}
+  }
+
+  // ---- rendering ----
+  var PHASE_COLOR = { idle: 'var(--muted)', ready: 'var(--ready)', on: 'var(--on)', off: 'var(--off)', done: 'var(--muted)' };
+  var PHASE_NAME = { idle: 'Ready', ready: 'Get ready', on: 'On', off: 'Off', done: 'Done' };
+
+  function render(ms) {
+    var c = cfg();
+    var secs = Math.ceil(ms / 1000);
+    document.documentElement.style.setProperty('--phase', PHASE_COLOR[s.mode]);
+    els.phase.textContent = PHASE_NAME[s.mode];
+    els.time.textContent = s.mode === 'done' ? '0' : secs;
+    var frac = s.totalMs > 0 ? Math.max(0, Math.min(1, ms / s.totalMs)) : 1;
+    els.bar.style.strokeDashoffset = CIRC * (1 - frac);
+
+    var nextText = '';
+    if (s.mode === 'idle') nextText = '';
+    else if (s.mode === 'ready') nextText = 'Next: ' + c.on + 's on';
+    else if (s.mode === 'on') nextText = s.round >= c.rounds ? 'Last round' : (c.off > 0 ? 'Next: ' + c.off + 's off' : 'Next: round ' + (s.round + 1));
+    else if (s.mode === 'off') nextText = 'Next: round ' + (s.round + 1);
+    else if (s.mode === 'done') nextText = c.rounds + ' rounds finished';
+    els.next.textContent = nextText;
+
+    var shownRound = (s.mode === 'idle' || s.mode === 'ready') ? 1 : Math.min(s.round, c.rounds);
+    els.roundLabel.textContent = (s.mode === 'idle' || s.mode === 'done')
+      ? c.rounds + (c.rounds === 1 ? ' round' : ' rounds')
+      : 'Round ' + shownRound + ' of ' + c.rounds;
+
+    els.start.textContent = s.running ? 'Pause' : (s.mode === 'idle' || s.mode === 'done' ? 'Start' : 'Resume');
+    els.skip.disabled = !(s.mode === 'ready' || s.mode === 'on' || s.mode === 'off');
+    els.settings.classList.toggle('locked', s.mode !== 'idle' && s.mode !== 'done');
+  }
+
+  function setIdle() {
+    var c = cfg();
+    s.mode = 'idle'; s.running = false; s.round = 1;
+    s.totalMs = c.on * 1000; s.remainMs = s.totalMs; s.lastShown = null;
+    render(s.remainMs);
+  }
+
+  function enter(mode) {
+    var c = cfg();
+    s.mode = mode;
+    var secs = mode === 'ready' ? READY_SECONDS : (mode === 'on' ? c.on : c.off);
+    s.totalMs = secs * 1000;
+    s.endAt = Date.now() + s.totalMs;
+    s.lastShown = null;
+    s.halfDone = false;
+    if (mode === 'on') { beep(1000, 450); buzz(200); }
+    else if (mode === 'off') { beep(520, 350); buzz([80, 60, 80]); }
+  }
+
+  function advance() {
+    var c = cfg();
+    if (s.mode === 'ready') { enter('on'); }
+    else if (s.mode === 'on') {
+      if (s.round >= c.rounds) return finish();
+      if (c.off > 0) enter('off'); else { s.round++; enter('on'); }
+    } else if (s.mode === 'off') { s.round++; enter('on'); }
+  }
+
+  function finish() {
+    s.mode = 'done'; s.running = false; s.totalMs = 1; s.remainMs = 0;
+    clearInterval(timerId); timerId = null; keepAwake(false);
+    beep(1000, 200); setTimeout(function () { beep(1000, 200); }, 280); setTimeout(function () { beep(1400, 500); }, 560);
+    buzz([200, 100, 200, 100, 400]);
+    render(0);
+  }
+
+  function tick() {
+    if (!s.running) return;
+    var ms = s.endAt - Date.now();
+    if (ms <= 0) {
+      advance();
+      if (!s.running) return;
+      ms = s.endAt - Date.now();
+    }
+    if (s.mode === 'on' && !s.halfDone && s.totalMs >= 4000 && ms <= s.totalMs / 2) {
+      s.halfDone = true;
+      beep(1320, 140); buzz(60);
+    }
+    var secs = Math.ceil(ms / 1000);
+    if (secs !== s.lastShown) {
+      s.lastShown = secs;
+      if (secs <= 3 && secs >= 1 && s.totalMs > 3500 || s.mode === 'ready') beep(700, 120);
+    }
+    render(ms);
+  }
+
+  function start() {
+    if (s.mode === 'idle' || s.mode === 'done') { s.round = 1; enter('ready'); }
+    else s.endAt = Date.now() + s.remainMs;
+    s.running = true; keepAwake(true);
+    if (!timerId) timerId = setInterval(tick, 100);
+    tick();
+  }
+  function pause() {
+    s.remainMs = Math.max(0, s.endAt - Date.now());
+    s.running = false; keepAwake(false);
+    render(s.remainMs);
+  }
+
+  els.start.addEventListener('click', function () { s.running ? pause() : start(); });
+  els.reset.addEventListener('click', function () {
+    clearInterval(timerId); timerId = null; keepAwake(false); setIdle();
+  });
+  els.skip.addEventListener('click', function () {
+    if (s.mode === 'idle' || s.mode === 'done') return;
+    var wasRunning = s.running;
+    s.running = true;
+    advance();
+    if (s.mode === 'done') return;
+    if (!wasRunning) { s.running = false; s.remainMs = s.totalMs; render(s.remainMs); }
+    else tick();
+  });
+
+  // steppers and typed values
+  document.querySelectorAll('.stepper button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var input = $(b.getAttribute('data-for'));
+      var lo = parseInt(input.min, 10), hi = parseInt(input.max, 10);
+      var v = clamp(input.value, lo, hi, lo) + parseInt(b.getAttribute('data-step'), 10);
+      input.value = Math.min(hi, Math.max(lo, v));
+      changed();
+    });
+  });
+  [els.on, els.off, els.rounds].forEach(function (i) {
+    i.addEventListener('change', function () {
+      i.value = clamp(i.value, parseInt(i.min, 10), parseInt(i.max, 10), parseInt(i.min, 10));
+      changed();
+    });
+    i.addEventListener('focus', function () { i.select(); });
+  });
+  function changed() {
+    save();
+    if (s.mode === 'idle' || s.mode === 'done') setIdle();
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && s.running) { keepAwake(true); tick(); }
+  });
+
+  load();
+  setIdle();
+
+  // ---- tabs ----
+  function showTab(which) {
+    var ex = which === 'ex';
+    $('timerView').hidden = ex;
+    $('exView').hidden = !ex;
+    $('tabTimer').setAttribute('aria-selected', String(!ex));
+    $('tabEx').setAttribute('aria-selected', String(ex));
+  }
+  $('tabTimer').addEventListener('click', function () { showTab('timer'); });
+  $('tabEx').addEventListener('click', function () { showTab('ex'); });
+
+  // ---- exercise database ----
+  var TAGS = ['Upper-Body', 'Lower-Body', 'Core', 'Back', 'HIIT', 'Full-Body', 'Dynamic-Stretch', 'Static-Stretch'];
+  var SEED = [{
+    id: 'seed1', name: 'Push-ups', tags: ['Upper-Body'],
+    video: 'wKMy9FEpOhw', start: 200, end: 205
+  }, {
+    id: 'seed2', name: 'Forearm push-ups', tags: ['Upper-Body', 'Core'],
+    video: 'wKMy9FEpOhw', start: 321, end: 326
+  }, {
+    id: 'seed3', name: 'Prone Y raises', tags: ['Back'],
+    video: 'wKMy9FEpOhw', start: 382, end: 387
+  }, {
+    id: 'seed4', name: 'Narrow split squat', tags: ['Lower-Body'],
+    video: 'wKMy9FEpOhw', start: 261, end: 266
+  }, {
+    id: 'seed5', name: 'Reverse plank hold', tags: ['Core', 'Back'],
+    video: 'wKMy9FEpOhw', start: 1001, end: 1006
+  }, {
+    id: 'seed6', name: 'Prone over-unders', tags: ['Back'],
+    video: 'wKMy9FEpOhw', start: 1061, end: 1066
+  }, {
+    id: 'seed7', name: 'Scapula push-ups', tags: ['Upper-Body'],
+    video: 'wKMy9FEpOhw', start: 1121, end: 1126
+  }, {
+    id: 'seed8', name: 'Alternating compressions', tags: ['Core'],
+    video: 'wKMy9FEpOhw', start: 1181, end: 1186
+  }, {
+    id: 'seed9', name: 'Angel wing arcs', tags: ['Dynamic-Stretch', 'Upper-Body'],
+    video: 'wKMy9FEpOhw', start: 35, end: 40
+  }, {
+    id: 'seed10', name: 'Wrist circles', tags: ['Dynamic-Stretch', 'Upper-Body'],
+    video: 'wKMy9FEpOhw', start: 78, end: 83
+  }, {
+    id: 'seed11', name: 'Inch worms', tags: ['Dynamic-Stretch', 'Full-Body'],
+    video: 'wKMy9FEpOhw', start: 110, end: 115
+  }, {
+    id: 'seed12', name: 'Spider-Man lunges', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'wKMy9FEpOhw', start: 162, end: 167
+  }, {
+    id: 'seed13', name: 'Arm circles', tags: ['Dynamic-Stretch', 'Upper-Body'],
+    video: 'TVEtwrMyccc', start: 26, end: 31
+  }, {
+    id: 'seed14', name: 'Downward to upward dog', tags: ['Dynamic-Stretch', 'Back'],
+    video: 'TVEtwrMyccc', start: 110, end: 115
+  }, {
+    id: 'seed15', name: 'T-spine rotations', tags: ['Dynamic-Stretch', 'Back'],
+    video: 'TVEtwrMyccc', start: 150, end: 155
+  }, {
+    id: 'seed16', name: 'Pike push-ups', tags: ['Upper-Body'],
+    video: 'TVEtwrMyccc', start: 199, end: 204
+  }, {
+    id: 'seed17', name: 'Prone angel wings', tags: ['Back'],
+    video: 'TVEtwrMyccc', start: 318, end: 323
+  }, {
+    id: 'seed18', name: 'Hollow hold', tags: ['Core'],
+    video: 'TVEtwrMyccc', start: 378, end: 383
+  }, {
+    id: 'seed19', name: 'Kang squats', tags: ['Lower-Body'],
+    video: 'TVEtwrMyccc', start: 1002, end: 1007
+  }, {
+    id: 'seed20', name: 'Oblique knees to elbows', tags: ['Core'],
+    video: 'TVEtwrMyccc', start: 1062, end: 1067
+  }, {
+    id: 'seed21', name: 'Reverse Nordic', tags: ['Lower-Body'],
+    video: 'TVEtwrMyccc', start: 1122, end: 1127
+  }, {
+    id: 'seed22', name: 'Dead bug', tags: ['Core'],
+    video: 'TVEtwrMyccc', start: 1183, end: 1188
+  }, {
+    id: 'seed23', name: 'Wrist figure-eights', tags: ['Dynamic-Stretch', 'Upper-Body'],
+    video: 'CdUVpTqlEBw', start: 72, end: 77
+  }, {
+    id: 'seed24', name: 'Frog to pike', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'CdUVpTqlEBw', start: 154, end: 159
+  }, {
+    id: 'seed25', name: 'Pseudo planche push-ups', tags: ['Upper-Body'],
+    video: 'CdUVpTqlEBw', start: 198, end: 203
+  }, {
+    id: 'seed26', name: 'Lower back extension with W raise', tags: ['Back'],
+    video: 'CdUVpTqlEBw', start: 258, end: 263
+  }, {
+    id: 'seed27', name: 'Glute bridge to lateral drop', tags: ['Lower-Body', 'Core'],
+    video: 'CdUVpTqlEBw', start: 318, end: 323
+  }, {
+    id: 'seed28', name: 'Deep squat overhead hold', tags: ['Lower-Body'],
+    video: 'CdUVpTqlEBw', start: 1002, end: 1007
+  }, {
+    id: 'seed29', name: 'Controlled bicycle crunch', tags: ['Core'],
+    video: 'CdUVpTqlEBw', start: 1062, end: 1067
+  }, {
+    id: 'seed30', name: 'Tabletop hold', tags: ['Core', 'Back'],
+    video: 'CdUVpTqlEBw', start: 1122, end: 1127
+  }, {
+    id: 'seed31', name: 'Supine leg circles', tags: ['Core'],
+    video: 'CdUVpTqlEBw', start: 1182, end: 1187
+  }, {
+    id: 'seed32', name: 'Lying knee wipers', tags: ['Dynamic-Stretch', 'Back'],
+    video: 'cx4oKIL-Nv8', start: 75, end: 80
+  }, {
+    id: 'seed33', name: 'Page turner', tags: ['Dynamic-Stretch', 'Back'],
+    video: 'cx4oKIL-Nv8', start: 138, end: 143
+  }, {
+    id: 'seed34', name: '90/90 knee drops', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 260, end: 265
+  }, {
+    id: 'seed35', name: 'Knuckle wrist drops', tags: ['Dynamic-Stretch', 'Upper-Body'],
+    video: 'cx4oKIL-Nv8', start: 350, end: 355
+  }, {
+    id: 'seed36', name: 'Kneeling hip flexor to hamstring stretch', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 382, end: 387
+  }, {
+    id: 'seed37', name: 'Adductor sit-backs', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 618, end: 623
+  }, {
+    id: 'seed38', name: 'Straddle roll and reach', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 741, end: 746
+  }, {
+    id: 'seed39', name: 'Ankle circles', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 810, end: 815
+  }, {
+    id: 'seed40', name: 'Sumo to split squat', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 919, end: 924
+  }, {
+    id: 'seed41', name: 'Single-leg Romanian deadlift', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 980, end: 985
+  }, {
+    id: 'seed42', name: 'Cossack squat', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'cx4oKIL-Nv8', start: 1097, end: 1102
+  }, {
+    id: 'seed43', name: 'Over-under reaches', tags: ['Dynamic-Stretch', 'Upper-Body'],
+    video: 'qTsKwpnQYPc', start: 148, end: 153
+  }, {
+    id: 'seed44', name: 'Close grip push-ups', tags: ['Upper-Body'],
+    video: 'qTsKwpnQYPc', start: 1001, end: 1006
+  }, {
+    id: 'seed45', name: 'Supermans', tags: ['Back'],
+    video: 'qTsKwpnQYPc', start: 1061, end: 1066
+  }, {
+    id: 'seed46', name: 'Alternating tuck planche', tags: ['Upper-Body', 'Core'],
+    video: 'qTsKwpnQYPc', start: 1122, end: 1127
+  }, {
+    id: 'seed47', name: 'Straight arm side plank star', tags: ['Core', 'Upper-Body'],
+    video: 'qTsKwpnQYPc', start: 1183, end: 1188
+  }, {
+    id: 'seed48', name: 'Squat good morning', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'hYlfKDKVWsQ', start: 28, end: 33
+  }, {
+    id: 'seed49', name: 'Lateral lunges', tags: ['Dynamic-Stretch', 'Lower-Body'],
+    video: 'hYlfKDKVWsQ', start: 68, end: 73
+  }, {
+    id: 'seed50', name: 'Pistol squats', tags: ['Lower-Body'],
+    video: 'hYlfKDKVWsQ', start: 211, end: 216
+  }, {
+    id: 'seed51', name: 'Split squat', tags: ['Lower-Body'],
+    video: 'hYlfKDKVWsQ', start: 327, end: 332
+  }, {
+    id: 'seed52', name: 'Squat to knee drop', tags: ['Lower-Body'],
+    video: 'hYlfKDKVWsQ', start: 1124, end: 1129
+  }, {
+    id: 'seed53', name: 'Prisoner lunges', tags: ['Lower-Body'],
+    video: 'hYlfKDKVWsQ', start: 1184, end: 1189
+  }];
+  var exercises = [];
+  var editingId = null;
+  var formTags = [];
+  var filterTag = 'All';
+
+  function loadEx() {
+    // Starter clips are added once each; deleting one keeps it deleted.
+    var seeded = [], hadSaved = false;
+    try {
+      var raw = localStorage.getItem('repTimerExercises');
+      if (raw) { exercises = JSON.parse(raw); hadSaved = true; }
+      seeded = JSON.parse(localStorage.getItem('repTimerSeeded') || '[]');
+    } catch (e) {}
+    if (hadSaved && !seeded.length) seeded = ['seed1'];
+    SEED.forEach(function (sx) {
+      if (seeded.indexOf(sx.id) === -1) {
+        if (!exercises.some(function (x) { return x.id === sx.id; })) exercises.push(sx);
+        seeded.push(sx.id);
+      }
+    });
+    try { localStorage.setItem('repTimerSeeded', JSON.stringify(seeded)); } catch (e) {}
+    saveEx();
+  }
+  function saveEx() { try { localStorage.setItem('repTimerExercises', JSON.stringify(exercises)); } catch (e) {} }
+
+  function parseTime(t) {
+    t = String(t || '').trim();
+    if (!t) return null;
+    if (t.indexOf(':') === -1) { var n = parseInt(t, 10); return isNaN(n) ? null : n; }
+    var parts = t.split(':').map(function (p) { return parseInt(p, 10); });
+    if (parts.some(isNaN)) return null;
+    return parts.reduce(function (acc, p) { return acc * 60 + p; }, 0);
+  }
+  function fmtTime(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+    var rr = (r < 10 ? '0' : '') + r;
+    return h ? h + ':' + (m < 10 ? '0' : '') + m + ':' + rr : m + ':' + rr;
+  }
+  function videoId(url) {
+    try {
+      var u = new URL(url);
+      if (u.hostname.indexOf('youtu.be') !== -1) return u.pathname.slice(1) || null;
+      if (u.hostname.indexOf('youtube.com') !== -1) {
+        var v = u.searchParams.get('v');
+        if (v) return v;
+        var m = u.pathname.match(/\/(?:embed|shorts)\/([\w-]{6,})/);
+        return m ? m[1] : null;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function renderEx() {
+    var list = $('exList');
+    list.innerHTML = '';
+    renderFilter();
+    var shown = exercises.filter(function (ex) {
+      return filterTag === 'All' || (ex.tags || []).indexOf(filterTag) !== -1;
+    });
+    if (!shown.length) {
+      var p = document.createElement('p'); p.className = 'empty';
+      p.textContent = exercises.length ? 'No ' + filterTag + ' exercises yet.' : 'No exercises yet. Add one with a YouTube link and clip times.';
+      list.appendChild(p); return;
+    }
+    shown.forEach(function (ex) {
+      var card = document.createElement('article'); card.className = 'ex-card';
+      var h = document.createElement('h2'); h.className = 'ex-name'; h.textContent = ex.name;
+      var tagRow = document.createElement('div'); tagRow.className = 'tag-row';
+      (ex.tags || []).forEach(function (t) {
+        var sp = document.createElement('span'); sp.className = 'tag'; sp.textContent = t; tagRow.appendChild(sp);
+      });
+      var meta = document.createElement('div'); meta.className = 'ex-meta';
+      meta.textContent = 'Clip ' + fmtTime(ex.start) + ' to ' + fmtTime(ex.end) + ' (' + (ex.end - ex.start) + ' sec)';
+      var acts = document.createElement('div'); acts.className = 'ex-actions';
+      var watch = document.createElement('a'); watch.className = 'btn primary';
+      watch.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(ex.video) + '&t=' + ex.start + 's';
+      watch.target = '_blank'; watch.rel = 'noopener'; watch.textContent = 'Watch clip';
+      var edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn'; edit.textContent = 'Edit';
+      edit.addEventListener('click', function () { openForm(ex); });
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'btn danger'; del.textContent = 'Delete';
+      del.addEventListener('click', function () {
+        exercises = exercises.filter(function (x) { return x.id !== ex.id; });
+        saveEx(); renderEx();
+      });
+      acts.appendChild(watch); acts.appendChild(edit); acts.appendChild(del);
+      card.appendChild(h);
+      if ((ex.tags || []).length) card.appendChild(tagRow);
+      card.appendChild(meta); card.appendChild(acts);
+      list.appendChild(card);
+    });
+  }
+
+  function makeChip(label, pressed, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = label;
+    b.setAttribute('aria-pressed', String(pressed));
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function renderFilter() {
+    var f = $('exFilter');
+    f.innerHTML = '';
+    ['All'].concat(TAGS).forEach(function (t) {
+      f.appendChild(makeChip(t, filterTag === t, function () { filterTag = t; renderEx(); }));
+    });
+  }
+  function renderTagPick() {
+    var box = $('exTagPick');
+    box.innerHTML = '';
+    TAGS.forEach(function (t) {
+      box.appendChild(makeChip(t, formTags.indexOf(t) !== -1, function () {
+        var i = formTags.indexOf(t);
+        if (i === -1) formTags.push(t); else formTags.splice(i, 1);
+        renderTagPick();
+      }));
+    });
+  }
+
+  function openForm(ex) {
+    editingId = ex ? ex.id : null;
+    $('exName').value = ex ? ex.name : '';
+    $('exUrl').value = ex ? 'https://www.youtube.com/watch?v=' + ex.video : '';
+    $('exStart').value = ex ? fmtTime(ex.start) : '';
+    $('exEnd').value = ex ? fmtTime(ex.end) : '';
+    $('exErr').textContent = '';
+    formTags = ex && ex.tags ? ex.tags.slice() : [];
+    renderTagPick();
+    $('exForm').hidden = false;
+    $('exName').focus();
+  }
+  function closeForm() { $('exForm').hidden = true; editingId = null; }
+
+  $('addExBtn').addEventListener('click', function () { openForm(null); });
+  $('exCancel').addEventListener('click', closeForm);
+  $('exForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('exName').value.trim();
+    var vid = videoId($('exUrl').value.trim());
+    var st = parseTime($('exStart').value), en = parseTime($('exEnd').value);
+    var err = '';
+    if (!name) err = 'Enter an exercise name.';
+    else if (!vid) err = 'Paste a YouTube link, like https://www.youtube.com/watch?v=...';
+    else if (st === null || en === null) err = 'Enter clip start and end times, like 3:20 and 3:25.';
+    else if (en <= st) err = 'The end time must be after the start time.';
+    if (err) { $('exErr').textContent = err; return; }
+    if (editingId) {
+      exercises = exercises.map(function (x) { return x.id === editingId ? { id: x.id, name: name, tags: formTags.slice(), video: vid, start: st, end: en } : x; });
+    } else {
+      exercises.push({ id: 'e' + Date.now(), name: name, tags: formTags.slice(), video: vid, start: st, end: en });
+    }
+    saveEx(); closeForm(); renderEx();
+  });
+
+  loadEx();
+  renderEx();
+})();
+</script>
+</body>
+</html>
