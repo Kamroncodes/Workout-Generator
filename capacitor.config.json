@@ -1,0 +1,10 @@
+{
+  "appId": "com.workoutgenerator.app",
+  "appName": "Workout Generator",
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

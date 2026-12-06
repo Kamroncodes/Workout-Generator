@@ -21,11 +21,38 @@ The standalone **Timer** and the **Exercises** library (add, edit and delete exe
 
 Settings, exercises and the last workout are saved on the device.
 
-## Status
+## Getting the Android app
 
-The app is currently a single-page web app (`index.html`), with no build step needed. It hasn't been packaged for Android yet.
+Every push to `main` builds an APK with GitHub Actions:
+
+1. Open the repo's **Actions** tab and click the latest **Build APK** run.
+2. Under **Artifacts**, download **workout-generator-apk**, then unzip it to get `app-debug.apk`.
+3. Copy it to your phone and open it. The first time, Android asks you to allow installs from that app (for example, your file manager or browser).
+
+Each build is signed with the same key (`android/app/debug.keystore`), so a new build installs over the old one and keeps your saved exercises.
+
+## Project layout
+
+- `index.html`: the whole app (HTML, CSS and JavaScript).
+- `fonts/`: Big Shoulders Display and Barlow, bundled so the app works offline (SIL Open Font License).
+- `android/`: the Android project, made with [Capacitor](https://capacitorjs.com).
+- `scripts/build-web.mjs`: copies the app into `www/`, which Capacitor packages.
+
+To build locally, you need Node 24, JDK 21 and the Android SDK:
+
+```bash
+npm ci
+```
+
+```bash
+npm run android:sync
+```
+
+```bash
+cd android && ./gradlew assembleDebug
+```
 
 ## Roadmap
 
-- Package the app for Android.
 - Have Claude generate a workout mix or plan from the exercise library on demand.
+- An app icon and a splash screen of its own (it uses Capacitor's defaults for now).

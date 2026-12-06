@@ -3,11 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Workout Timer</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<title>Workout Generator</title>
 <style>
+/* Fonts ship with the app (fonts/, SIL Open Font License) so it looks right offline. */
+@font-face { font-family: "Big Shoulders Display"; font-weight: 700; font-display: swap; src: url("fonts/big-shoulders-display-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 800; font-display: swap; src: url("fonts/big-shoulders-display-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 900; font-display: swap; src: url("fonts/big-shoulders-display-latin-900-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-display: swap; src: url("fonts/barlow-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
+
 /*
   VOICE: a weight room before the first set. Loud where it counts, quiet everywhere else.
   IDEA: competition bumper plates. Their colours mark the phases: red on, blue off, yellow get ready, green done.
@@ -206,7 +211,7 @@ button:disabled { opacity: .4; cursor: default; }
   <!-- Home -->
   <section class="screen active" id="s-home" aria-label="Home">
     <div class="home">
-      <p class="wordmark">Workout Timer</p>
+      <p class="wordmark">Workout Generator</p>
       <div class="plate-wrap">
         <button type="button" class="plate" id="goGenerate" aria-label="Generate a workout">
           <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -496,7 +501,13 @@ button:disabled { opacity: .4; cursor: default; }
     } catch (e) {}
   }
   function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+  var NATIVE = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+  var Plugins = NATIVE ? window.Capacitor.Plugins : {};
   function keepAwake(on) {
+    if (NATIVE && Plugins.KeepAwake) {
+      try { (on ? Plugins.KeepAwake.keepAwake() : Plugins.KeepAwake.allowSleep()).catch(function () {}); } catch (e) {}
+      return;
+    }
     try {
       if (on && navigator.wakeLock) {
         navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {});
@@ -1465,6 +1476,17 @@ button:disabled { opacity: .4; cursor: default; }
     if (s.running) { keepAwake(true); tick(); }
     if (r && r.running) { keepAwake(true); runTick(); }
   });
+
+  // ---- Android back button: same as the on-screen Back ----
+  if (NATIVE && Plugins.App) {
+    Plugins.App.addListener('backButton', function () {
+      var top = stack[stack.length - 1];
+      if (top === 'home') { Plugins.App.exitApp(); return; }
+      if (top === 'library' && !$('exForm').hidden) { closeForm(); return; }
+      if (top === 'run') { $('rBack').click(); return; } // needs a second press to end a workout
+      back();
+    });
+  }
 
   // ---- start up ----
   load();

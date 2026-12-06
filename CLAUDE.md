@@ -6,7 +6,9 @@ Requirements from the original "Workout Generator" planning doc:
 - Timer: 40 on & 20 off, with 3-second countdown (done in `index.html`).
 - The user enters exercises into a database. On demand, Claude generates a mix or a plan from them (not built yet; the Generator tab currently builds workouts from fixed templates).
 
-Code layout: everything lives in `index.html` (plain HTML, CSS and JavaScript, with no dependencies apart from Google Fonts and the YouTube IFrame API, which loads only when a clip preview is opened).
+Code layout: the app is `index.html` (plain HTML, CSS and JavaScript, no bundler). Fonts are bundled in `fonts/`; the only network dependency is the YouTube IFrame API, which loads only when a video is needed.
+Android: Capacitor 9 (`android/`, `capacitor.config.json`, app id `com.workoutgenerator.app`). `npm run android:sync` copies `index.html` and `fonts/` into `www/` and syncs. The Capacitor CLI needs Node 24 (in a Node 22 container, run it with `npx -y node@24 node_modules/@capacitor/cli/bin/capacitor ...`). `.github/workflows/build-apk.yml` builds the debug APK on every push to `main`, signed with the committed `android/app/debug.keystore` so updates install over each other.
+Native plugins are used through `window.Capacitor.Plugins` (no bundler): `App` for the Android back button (same as the on-screen Back, a second press to end a workout, exit at home) and `KeepAwake` in place of the browser's Wake Lock API.
 Screens are `<section class="screen" id="s-...">` elements (home, templates, workout, warm, exset, run, timer, library), and `go(id)` / `back()` / `goHome()` slide between them.
 localStorage keys: `repTimer` (standalone timer settings), `repTimerPlan` (warm-up and exercise on/off times; rounds always come from the template), `repTimerExercises` (exercise list), `repTimerSeeded` (IDs of starter exercises already added, so a deleted one doesn't come back), `repTimerWorkout` (last generated workout: `{ tpl, slots: [exercise id or null] }`).
 Exercise shape: `{ id, name, tags[], video (YouTube ID), start, end }`, with times in seconds.
