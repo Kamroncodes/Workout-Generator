@@ -816,7 +816,7 @@ button:disabled { opacity: .4; cursor: default; }
     id: 'seed10', name: 'Wrist circles', tags: ['Dynamic-Stretch', 'Upper-Body'],
     video: 'wKMy9FEpOhw', start: 78, end: 83
   }, {
-    id: 'seed11', name: 'Inch worms', tags: ['Dynamic-Stretch', 'Full-Body'],
+    id: 'seed11', name: 'Inch worms', tags: ['Full-Body'],
     video: 'wKMy9FEpOhw', start: 110, end: 115
   }, {
     id: 'seed12', name: 'Spider-Man lunges', tags: ['Dynamic-Stretch', 'Lower-Body'],
@@ -873,7 +873,7 @@ button:disabled { opacity: .4; cursor: default; }
     id: 'seed29', name: 'Controlled bicycle crunch', tags: ['Core'],
     video: 'CdUVpTqlEBw', start: 1062, end: 1067
   }, {
-    id: 'seed30', name: 'Tabletop hold', tags: ['Core', 'Back'],
+    id: 'seed30', name: 'Tabletop hold', tags: ['Full-Body'],
     video: 'CdUVpTqlEBw', start: 1122, end: 1127
   }, {
     id: 'seed31', name: 'Supine leg circles', tags: ['Core'],
@@ -993,7 +993,7 @@ button:disabled { opacity: .4; cursor: default; }
     id: 'seed69', name: 'Long lever plank', tags: ['Core'],
     video: 'vJ9-RmVN1CI', start: 630, end: 635
   }, {
-    id: 'seed70', name: 'Scapular push-up with knee drive', tags: ['Core', 'Upper-Body'],
+    id: 'seed70', name: 'Scapular push-up with knee drive', tags: ['Full-Body'],
     video: 'vJ9-RmVN1CI', start: 810, end: 815
   }, {
     id: 'seed71', name: 'Candle raise', tags: ['Core'],
@@ -1074,7 +1074,7 @@ button:disabled { opacity: .4; cursor: default; }
     id: 'seed96', name: 'Wide push-ups', tags: ['Upper-Body'],
     video: 'r2T6DHPZijY', start: 299, end: 304
   }, {
-    id: 'seed97', name: 'Plank up-downs', tags: ['Upper-Body', 'Core'],
+    id: 'seed97', name: 'Plank up-downs', tags: ['Full-Body'],
     video: 'r2T6DHPZijY', start: 419, end: 424
   }, {
     id: 'seed98', name: 'Hand-release push-ups', tags: ['Upper-Body'],
@@ -1092,6 +1092,10 @@ button:disabled { opacity: .4; cursor: default; }
   var exercises = [];
   var editingId = null, formTags = [], filterTag = 'All';
 
+  var TAG_FIXES = [{ id: 'seed11', from: ['Dynamic-Stretch', 'Full-Body'], to: ['Full-Body'] },
+  { id: 'seed30', from: ['Core', 'Back'], to: ['Full-Body'] },
+  { id: 'seed70', from: ['Core', 'Upper-Body'], to: ['Full-Body'] },
+  { id: 'seed97', from: ['Upper-Body', 'Core'], to: ['Full-Body'] }]; // Inch worms: full-body, not a stretch
   function loadEx() {
     // Starter clips are added once each; deleting one keeps it deleted.
     var seeded = [], hadSaved = false;
@@ -1115,6 +1119,18 @@ button:disabled { opacity: .4; cursor: default; }
       }
     });
     try { localStorage.setItem('repTimerSeeded', JSON.stringify(seeded)); } catch (e) {}
+    // One-time tag fixes for starter clips already saved: applied only if the tags are still the
+    // old starter tags, so anything you've edited yourself is left alone.
+    var fixed = [];
+    try { fixed = JSON.parse(localStorage.getItem('repTimerTagFixes') || '[]'); } catch (e) {}
+    TAG_FIXES.forEach(function (f) {
+      if (fixed.indexOf(f.id) !== -1) return;
+      exercises.forEach(function (x) {
+        if (x.id === f.id && x.tags.length === f.from.length && f.from.every(function (t) { return x.tags.indexOf(t) !== -1; })) x.tags = f.to.slice();
+      });
+      fixed.push(f.id);
+    });
+    try { localStorage.setItem('repTimerTagFixes', JSON.stringify(fixed)); } catch (e) {}
     saveEx();
   }
   function cleanExercises(list) {
