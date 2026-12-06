@@ -72,6 +72,12 @@ button:disabled { opacity: .4; cursor: default; }
   background: var(--red); color: #fff; font: 800 28px/1 var(--font-display); letter-spacing: .02em;
 }
 .big:active { transform: translateY(1px); }
+.big { flex: none; }
+.big.tall { height: 76px; font-size: 32px; }
+.pair { display: flex; gap: 10px; }
+.pair .big { flex: 1; }
+.icon-btn { width: 48px; padding: 0; justify-content: center; }
+.icon-btn svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---- home ---- */
 .home { flex: 1; display: flex; flex-direction: column; padding: max(24px, env(safe-area-inset-top)) 20px 0; }
@@ -237,13 +243,14 @@ button:disabled { opacity: .4; cursor: default; }
   <!-- Generated workout -->
   <section class="screen" id="s-workout" aria-label="Workout">
     <div class="body">
-      <div class="head-row">
-        <h1 class="title" id="wTitle">Workout</h1>
-        <button type="button" class="link" id="reshuffle">Reshuffle</button>
-      </div>
+      <h1 class="title" id="wTitle">Workout</h1>
+      <button type="button" class="big tall" id="goRun">Go</button>
       <p class="note" id="genNote" role="status"></p>
       <div class="ex-list" id="genList"></div>
-      <button type="button" class="big" id="setTimers">Set timers</button>
+      <div class="pair">
+        <button type="button" class="big tall" id="reshuffle">Reshuffle</button>
+        <button type="button" class="big tall" id="setTimers">Set timers</button>
+      </div>
     </div>
     <footer class="foot"><button type="button" class="back" data-back>Back</button></footer>
   </section>
@@ -914,6 +921,21 @@ button:disabled { opacity: .4; cursor: default; }
     box.appendChild(msg);
   }
 
+  var ICONS = {
+    shuffle: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-7.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
+    video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+    videoOff: '<path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/>'
+  };
+  function setIcon(btn, name, label) {
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+    btn.setAttribute('aria-label', label); btn.title = label;
+  }
+  function iconBtn(name, label) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn icon-btn';
+    setIcon(b, name, label);
+    return b;
+  }
+
   // Card previews: one muted, looping player at a time.
   var preview = null;
   function closePreview() {
@@ -922,7 +944,7 @@ button:disabled { opacity: .4; cursor: default; }
     if (p.poll) clearInterval(p.poll);
     try { if (p.player && p.player.destroy) p.player.destroy(); } catch (e) {}
     if (p.box && p.box.parentNode) p.box.parentNode.removeChild(p.box);
-    if (p.btn) p.btn.textContent = 'Preview';
+    if (p.btn) setIcon(p.btn, 'video', 'Preview');
   }
   function openPreview(ex, card, before, btn) {
     var same = preview && preview.id === ex.id;
@@ -931,7 +953,7 @@ button:disabled { opacity: .4; cursor: default; }
     var box = document.createElement('div'); box.className = 'ex-preview';
     var host = document.createElement('div'); box.appendChild(host);
     card.insertBefore(box, before);
-    btn.textContent = 'Hide preview';
+    setIcon(btn, 'videoOff', 'Hide preview');
     var mine = preview = { id: ex.id, box: box, btn: btn, player: null, poll: null };
     loadYT().then(function () {
       if (preview !== mine) return;
@@ -967,7 +989,7 @@ button:disabled { opacity: .4; cursor: default; }
       card.appendChild(meta);
     }
     var acts = document.createElement('div'); acts.className = 'ex-actions';
-    var prevBtn = document.createElement('button'); prevBtn.type = 'button'; prevBtn.className = 'btn'; prevBtn.textContent = 'Preview';
+    var prevBtn = iconBtn('video', 'Preview');
     prevBtn.addEventListener('click', function () { openPreview(ex, card, acts, prevBtn); });
     acts.appendChild(prevBtn);
     if (!compact) {
@@ -1179,7 +1201,7 @@ button:disabled { opacity: .4; cursor: default; }
       list.appendChild(head);
       for (var k = 0; k < sec.count; k++, i++) {
         (function (idx) {
-          var swap = document.createElement('button'); swap.type = 'button'; swap.className = 'btn'; swap.textContent = 'Swap';
+          var swap = iconBtn('shuffle', 'Swap');
           swap.addEventListener('click', function () { swapSlot(idx); });
           var label = 'Slot ' + (idx + 1);
           var ex = byId(workout.slots[idx]);
@@ -1235,12 +1257,21 @@ button:disabled { opacity: .4; cursor: default; }
     $(id).addEventListener('change', function () { readPlanInput($(id)); });
     $(id).addEventListener('focus', function () { $(id).select(); });
   });
-  $('setTimers').addEventListener('click', function () {
-    if (!workout) return;
+  function roundsFromTemplate() {
     var tpl = tplById(workout.tpl);
     tpl.sections.forEach(function (sec) { plan[sec.timer].rounds = sec.count; });
     showPlan();
+  }
+  $('setTimers').addEventListener('click', function () {
+    if (!workout) return;
+    roundsFromTemplate();
     go('warm');
+  });
+  // Go skips the timer screens: saved on/off times, rounds from the template.
+  $('goRun').addEventListener('click', function () {
+    if (!workout) return;
+    roundsFromTemplate();
+    startRun(); go('run');
   });
   $('warmConfirm').addEventListener('click', function () { go('exset'); });
   $('exConfirm').addEventListener('click', function () { startRun(); go('run'); });
