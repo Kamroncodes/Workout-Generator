@@ -796,7 +796,7 @@ button:disabled { opacity: .4; cursor: default; }
   }
 
   // One exercise card: optional slot label, name, tags, clip info, Preview + Watch clip + extra buttons.
-  function buildCard(ex, label, buttons) {
+  function buildCard(ex, label, buttons, hideClip) {
     var card = document.createElement('article'); card.className = 'ex-card';
     if (label) { var lb = document.createElement('div'); lb.className = 'slot'; lb.textContent = label; card.appendChild(lb); }
     var h = document.createElement('h2'); h.className = 'ex-name'; h.textContent = ex.name;
@@ -816,7 +816,8 @@ button:disabled { opacity: .4; cursor: default; }
     (buttons || []).forEach(function (b) { acts.appendChild(b); });
     card.appendChild(h);
     if ((ex.tags || []).length) card.appendChild(tagRow);
-    card.appendChild(meta); card.appendChild(acts);
+    if (!hideClip) card.appendChild(meta);
+    card.appendChild(acts);
     return card;
   }
 
@@ -996,7 +997,7 @@ button:disabled { opacity: .4; cursor: default; }
           swap.addEventListener('click', function () { swapSlot(idx); });
           var label = 'Slot ' + (idx + 1);
           var ex = byId(workout.slots[idx]);
-          if (ex) { list.appendChild(buildCard(ex, label, [swap])); return; }
+          if (ex) { list.appendChild(buildCard(ex, label, [swap], true)); return; }
           var card = document.createElement('article'); card.className = 'ex-card';
           var lb = document.createElement('div'); lb.className = 'slot'; lb.textContent = label;
           var msg = document.createElement('div'); msg.className = 'ex-meta'; msg.textContent = 'No exercise in this slot.';
