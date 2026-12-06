@@ -1,4 +1,4 @@
-# Workout Timer
+# Workout Generator
 
 An Android app for generating workouts.
 
