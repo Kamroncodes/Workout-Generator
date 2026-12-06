@@ -15,4 +15,5 @@ Generator templates live in the `TEMPLATES` array in `index.html`. Each section 
 The workout run (`buildSegs`) is: get ready (3 s), then on/off for each round, with no pause between warm-up and exercises. Each rest shows the next exercise. If there are more rounds than exercises, the list loops.
 Design: colours come from bumper plates (red on, blue off, yellow get ready, green done); Big Shoulders Display for titles and numbers, Barlow for everything else.
 - Template 1, "Upper Body": 3 warm-up slots (Dynamic-Stretch or Static-Stretch), then 8 main slots (Back, Upper-Body, Full-Body or Core, no stretches, at least 3 Upper-Body). No exercise repeats within a workout. Swap rerolls one slot and keeps the rules.
-- Template 2: not defined yet.
+- Template 2, "Full body": 3 warm-up slots (stretches), then 8 main slots (Full-Body, Upper-Body, Lower-Body, Core, Back or HIIT, no stretches), with at least 3 Full-Body, 1 Lower-Body, 1 Upper-Body and 1 Core.
+- When the library can't meet a minimum, the app shows just "Not enough exercises." (the user's choice). Swap enforces each minimum up to the number of matching exercises in the library.

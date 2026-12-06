@@ -9,7 +9,9 @@ You keep a library of exercises, each linked to a short YouTube clip that demons
 The app moves one step at a time, sliding from screen to screen:
 
 1. **Home:** a big Generate button, plus small links to the Timer and Exercises screens.
-2. **Pick a template:** Template 1, "Upper body", is 3 warm-up stretches, then 8 exercises with at least 3 upper-body ones.
+2. **Pick a template:**
+   - **Upper body:** 3 warm-up stretches, then 8 exercises with at least 3 upper-body ones.
+   - **Full body:** 3 warm-up stretches, then 8 exercises with at least 3 full-body, 1 lower-body, 1 upper-body and 1 core.
 3. **Your workout:** a random workout from your exercise library. **Go** starts it right away with your saved timer settings. Each exercise has preview (video icon) and swap (shuffle icon) buttons, and at the bottom are **Reshuffle** and **Set timers**.
 4. **Warm-up timer:** 50 s on, 10 s off by default, with one round per warm-up.
 5. **Exercise timer:** 40 s on, 20 s off by default, with one round per exercise.

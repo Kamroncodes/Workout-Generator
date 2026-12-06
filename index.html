@@ -1087,10 +1087,17 @@ button:disabled { opacity: .4; cursor: default; }
   // Each section: count, any (needs one of these tags), none (excluded tags), min ([{ tag, n }]),
   // timer ('warm' or 'ex': which timer settings its rounds use), run (label on the workout screen).
   var TEMPLATES = [{
-    id: 'upper', name: 'Upper body', desc: '3 warm-up stretches, then 8 exercises',
+    id: 'upper', name: 'Upper body', desc: '3 warm-up stretches, then 8 exercises with at least 3 for the upper body', color: 'var(--red)',
     sections: [
       { label: 'Warm-up', run: 'Warm-up', timer: 'warm', count: 3, any: STRETCH },
       { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 8, any: ['Back', 'Upper-Body', 'Full-Body', 'Core'], none: STRETCH, min: [{ tag: 'Upper-Body', n: 3 }] }
+    ]
+  }, {
+    id: 'full', name: 'Full body', desc: '3 warm-up stretches, then 8 exercises with at least 3 full-body moves', color: 'var(--blue)',
+    sections: [
+      { label: 'Warm-up', run: 'Warm-up', timer: 'warm', count: 3, any: STRETCH },
+      { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 8, any: ['Full-Body', 'Upper-Body', 'Lower-Body', 'Core', 'Back', 'HIIT'], none: STRETCH,
+        min: [{ tag: 'Full-Body', n: 3 }, { tag: 'Lower-Body', n: 1 }, { tag: 'Upper-Body', n: 1 }, { tag: 'Core', n: 1 }] }
     ]
   }];
   var workout = null; // { tpl, slots: [exercise id or null] }
@@ -1137,18 +1144,16 @@ button:disabled { opacity: .4; cursor: default; }
     return ids;
   }
   function shortfall(tpl, slots) {
-    var notes = [];
-    if (slots.some(function (id) { return !id || !byId(id); })) notes.push('Some slots are empty. Add more exercises with the right tags in Exercises.');
-    var start = 0;
+    if (slots.some(function (id) { return !id || !byId(id); })) return 'Not enough exercises.';
+    var start = 0, short = false;
     tpl.sections.forEach(function (sec) {
       var exs = slots.slice(start, start + sec.count).map(byId).filter(Boolean);
       (sec.min || []).forEach(function (m) {
-        var have = exs.filter(function (x) { return hasTag(x, m.tag); }).length;
-        if (have < m.n) notes.push(sec.label + ' has ' + have + ' ' + m.tag + ' exercises; the template asks for at least ' + m.n + '.');
+        if (exs.filter(function (x) { return hasTag(x, m.tag); }).length < m.n) short = true;
       });
       start += sec.count;
     });
-    return notes.join(' ');
+    return short ? 'Not enough exercises.' : '';
   }
   function swapSlot(i) {
     var tpl = tplById(workout.tpl), loc = sectionAt(tpl, i), sec = loc.sec;
@@ -1159,9 +1164,11 @@ button:disabled { opacity: .4; cursor: default; }
       .filter(function (id, k) { return loc.start + k !== i; }).map(byId).filter(Boolean);
     (sec.min || []).forEach(function (m) {
       var have = others.filter(function (x) { return hasTag(x, m.tag); }).length;
-      if (have < m.n) pool = pool.filter(function (x) { return hasTag(x, m.tag); });
+      // Keep the minimum, capped at how many exercises in the library have that tag.
+      var inLibrary = exercises.filter(function (x) { return fits(x, sec) && hasTag(x, m.tag); }).length;
+      if (have < Math.min(m.n, inLibrary)) pool = pool.filter(function (x) { return hasTag(x, m.tag); });
     });
-    if (!pool.length) { $('genNote').textContent = 'No other exercises fit slot ' + (i + 1) + '.'; return; }
+    if (!pool.length) { $('genNote').textContent = 'Not enough exercises.'; return; }
     workout.slots[i] = pool[Math.floor(Math.random() * pool.length)].id;
     saveWorkout(); renderGen();
     $('genNote').textContent = shortfall(tpl, workout.slots);
@@ -1182,6 +1189,7 @@ button:disabled { opacity: .4; cursor: default; }
     var list = $('tplList'); list.innerHTML = '';
     TEMPLATES.forEach(function (t) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'tpl';
+      if (t.color) b.style.background = t.color;
       var n = document.createElement('span'); n.className = 'tpl-name'; n.textContent = t.name;
       var d = document.createElement('span'); d.className = 'tpl-desc'; d.textContent = t.desc;
       b.appendChild(n); b.appendChild(d);
