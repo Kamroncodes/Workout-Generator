@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The build only needs to read the code.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest

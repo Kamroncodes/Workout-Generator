@@ -560,6 +560,7 @@ button:disabled { opacity: .4; cursor: default; }
     scr('home').classList.remove('behind'); scr('home').classList.add('active');
   }
   function onEnter(id) {
+    if (id === 'timer' && !s.running) render(s.mode === 'done' ? 0 : s.remainMs);
     if (id === 'templates') renderTemplates();
     else if (id === 'workout') renderGen();
     else if (id === 'library') renderEx();
@@ -625,21 +626,25 @@ button:disabled { opacity: .4; cursor: default; }
     s.totalMs = c.on * 1000; s.remainMs = s.totalMs; s.lastShown = null;
     render(s.remainMs);
   }
-  function enter(mode) {
-    var c = cfg();
+  // startAt: when this interval began (the previous one's end), so intervals chain without drift.
+  // An interval that already ended (the app was in the background) is passed through without sound.
+  function enter(mode, startAt) {
+    var c = cfg(), now = Date.now();
+    startAt = startAt || now;
     s.mode = mode;
     var secs = mode === 'ready' ? READY_SECONDS : (mode === 'on' ? c.on : c.off);
-    s.totalMs = secs * 1000; s.endAt = Date.now() + s.totalMs; s.lastShown = null; s.halfDone = false;
+    s.totalMs = secs * 1000; s.endAt = startAt + s.totalMs; s.lastShown = null; s.halfDone = false;
+    if (s.endAt <= now) return;
     if (mode === 'on') { beep(1000, 450); buzz(200); }
     else if (mode === 'off') { beep(520, 350); buzz([80, 60, 80]); }
   }
-  function advance() {
+  function advance(startAt) {
     var c = cfg();
-    if (s.mode === 'ready') enter('on');
+    if (s.mode === 'ready') enter('on', startAt);
     else if (s.mode === 'on') {
       if (s.round >= c.rounds) return finish();
-      if (c.off > 0) enter('off'); else { s.round++; enter('on'); }
-    } else if (s.mode === 'off') { s.round++; enter('on'); }
+      if (c.off > 0) enter('off', startAt); else { s.round++; enter('on', startAt); }
+    } else if (s.mode === 'off') { s.round++; enter('on', startAt); }
   }
   function finish() {
     s.mode = 'done'; s.running = false; s.totalMs = 1; s.remainMs = 0;
@@ -648,8 +653,10 @@ button:disabled { opacity: .4; cursor: default; }
   }
   function tick() {
     if (!s.running) return;
-    var ms = s.endAt - Date.now();
-    if (ms <= 0) { advance(); if (!s.running) return; ms = s.endAt - Date.now(); }
+    var now = Date.now();
+    while (s.running && s.endAt <= now) advance(s.endAt);
+    if (!s.running) return;
+    var ms = s.endAt - now;
     if (s.mode === 'on' && !s.halfDone && s.totalMs >= 4000 && ms <= s.totalMs / 2) { s.halfDone = true; beep(1320, 140); buzz(60); }
     var secs = Math.ceil(ms / 1000);
     if (secs !== s.lastShown) {
@@ -868,7 +875,14 @@ button:disabled { opacity: .4; cursor: default; }
     var seeded = [], hadSaved = false;
     try {
       var raw = localStorage.getItem('repTimerExercises');
-      if (raw) { exercises = JSON.parse(raw); hadSaved = true; }
+      if (raw) {
+        hadSaved = true;
+        var parsed = null;
+        try { parsed = JSON.parse(raw); } catch (e) {}
+        exercises = cleanExercises(parsed);
+        // Keep a copy of saved data the app couldn't fully read, instead of losing it on the next save.
+        if (!Array.isArray(parsed) || exercises.length !== parsed.length) localStorage.setItem('repTimerExercisesBackup', raw);
+      }
       seeded = JSON.parse(localStorage.getItem('repTimerSeeded') || '[]');
     } catch (e) {}
     if (hadSaved && !seeded.length) seeded = ['seed1'];
@@ -880,6 +894,16 @@ button:disabled { opacity: .4; cursor: default; }
     });
     try { localStorage.setItem('repTimerSeeded', JSON.stringify(seeded)); } catch (e) {}
     saveEx();
+  }
+  function cleanExercises(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (x) {
+      return x && typeof x.id === 'string' && typeof x.name === 'string' && typeof x.video === 'string' && VIDEO_ID.test(x.video) &&
+        typeof x.start === 'number' && typeof x.end === 'number' && x.start >= 0 && x.end > x.start;
+    }).map(function (x) {
+      return { id: x.id, name: x.name, video: x.video, start: x.start, end: x.end,
+        tags: Array.isArray(x.tags) ? x.tags.filter(function (t) { return TAGS.indexOf(t) !== -1; }) : [] };
+    });
   }
   function saveEx() { try { localStorage.setItem('repTimerExercises', JSON.stringify(exercises)); } catch (e) {} }
 
@@ -896,7 +920,12 @@ button:disabled { opacity: .4; cursor: default; }
     var rr = (r < 10 ? '0' : '') + r;
     return h ? h + ':' + (m < 10 ? '0' : '') + m + ':' + rr : m + ':' + rr;
   }
+  var VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
   function videoId(url) {
+    var id = rawVideoId(url);
+    return id && VIDEO_ID.test(id) ? id : null;
+  }
+  function rawVideoId(url) {
     try {
       var u = new URL(url);
       if (u.hostname.indexOf('youtu.be') !== -1) return u.pathname.slice(1) || null;
@@ -925,6 +954,14 @@ button:disabled { opacity: .4; cursor: default; }
     });
     return ytReady;
   }
+  // Shown on top of the player when YouTube refuses a clip; the next clip clears it.
+  function videoError(box) {
+    var m = box.querySelector('.yt-error');
+    if (!m) { m = document.createElement('div'); m.className = 'preview-msg yt-error'; box.appendChild(m); }
+    m.style.background = '#000';
+    m.textContent = "YouTube wouldn't play this clip here.";
+  }
+  function clearVideoError(box) { var m = box.querySelector('.yt-error'); if (m) m.parentNode.removeChild(m); }
   function failMsg(box) {
     box.innerHTML = '';
     var msg = document.createElement('div'); msg.className = 'preview-msg';
@@ -973,6 +1010,7 @@ button:disabled { opacity: .4; cursor: default; }
         playerVars: { start: ex.start, end: ex.end, autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1 },
         events: {
           onReady: function (e) { e.target.mute(); e.target.playVideo(); },
+          onError: function () { if (preview === mine) videoError(box); },
           onStateChange: function (e) {
             if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(ex.start, true); e.target.playVideo(); }
           }
@@ -1082,7 +1120,7 @@ button:disabled { opacity: .4; cursor: default; }
     var err = '';
     if (!name) err = 'Enter an exercise name.';
     else if (!vid) err = 'Paste a YouTube link, like https://www.youtube.com/watch?v=...';
-    else if (st === null || en === null) err = 'Enter clip start and end times, like 3:20 and 3:25.';
+    else if (st === null || en === null || st < 0) err = 'Enter clip start and end times, like 3:20 and 3:25.';
     else if (en <= st) err = 'The end time must be after the start time.';
     if (err) { $('exErr').textContent = err; return; }
     if (editingId) {
@@ -1187,7 +1225,11 @@ button:disabled { opacity: .4; cursor: default; }
   function saveWorkout() { try { localStorage.setItem('repTimerWorkout', JSON.stringify(workout)); } catch (e) {} }
   function loadWorkout() {
     try { workout = JSON.parse(localStorage.getItem('repTimerWorkout') || 'null'); } catch (e) { workout = null; }
-    if (workout && (!workout.slots || !TEMPLATES.some(function (t) { return t.id === workout.tpl; }))) workout = null;
+    if (workout && (!Array.isArray(workout.slots) || !TEMPLATES.some(function (t) { return t.id === workout.tpl; }))) workout = null;
+    if (workout) {
+      var size = tplById(workout.tpl).sections.reduce(function (a, sec) { return a + sec.count; }, 0);
+      if (workout.slots.length !== size) workout = null;
+    }
   }
   function newWorkout(tplId) {
     var tpl = tplById(tplId);
@@ -1342,19 +1384,25 @@ button:disabled { opacity: .4; cursor: default; }
     }
     $('rVideo').innerHTML = '';
   }
-  function enterSeg(first) {
-    var g = r.segs[r.i];
-    r.endAt = Date.now() + g.ms; r.remainMs = g.ms; r.lastShown = null; r.halfDone = false;
-    if (g.kind === 'on') { beep(1000, 450); buzz(200); }
-    else if (g.kind === 'off') { beep(520, 350); buzz([80, 60, 80]); }
+  // Same chaining as the standalone timer: intervals that already ended while the app was
+  // in the background are passed through quietly, without sounds or the card animation.
+  function enterSeg(first, startAt) {
+    var g = r.segs[r.i], now = Date.now();
+    startAt = startAt || now;
+    r.endAt = startAt + g.ms; r.remainMs = g.ms; r.lastShown = null; r.halfDone = false;
+    var passed = r.endAt <= now;
+    if (!passed) {
+      if (g.kind === 'on') { beep(1000, 450); buzz(200); }
+      else if (g.kind === 'off') { beep(520, 350); buzz([80, 60, 80]); }
+    }
     var ex = g.item.ex;
-    if (ex !== r.cardEx) { r.cardEx = ex; showCard(ex, first); }
-    runRender(g.ms);
+    if (ex !== r.cardEx) { r.cardEx = ex; showCard(ex, first || passed || startAt < now - 1000); }
+    if (!passed) runRender(r.endAt - now);
   }
-  function runAdvance() {
+  function runAdvance(startAt) {
     r.i++;
     if (r.i >= r.segs.length) return runDone();
-    enterSeg(false);
+    enterSeg(false, startAt);
   }
   function runDone() {
     if (r) { clearInterval(r.timer); r.running = false; r.done = true; }
@@ -1371,8 +1419,10 @@ button:disabled { opacity: .4; cursor: default; }
   }
   function runTick() {
     if (!r || !r.running) return;
-    var ms = r.endAt - Date.now();
-    if (ms <= 0) { runAdvance(); if (!r || !r.running) return; ms = r.endAt - Date.now(); }
+    var now = Date.now();
+    while (r && r.running && r.endAt <= now) runAdvance(r.endAt);
+    if (!r || !r.running) return;
+    var ms = r.endAt - now;
     var g = r.segs[r.i];
     if (g.kind === 'on' && !r.halfDone && g.ms >= 4000 && ms <= g.ms / 2) { r.halfDone = true; beep(1320, 140); buzz(60); }
     var secs = Math.ceil(ms / 1000);
@@ -1399,22 +1449,24 @@ button:disabled { opacity: .4; cursor: default; }
   }
 
   // The exercise card slides out and the next one slides in; the video player stays and loads the new clip.
+  var cardSeq = 0;
   function showCard(ex, first) {
-    var card = $('rCard');
+    var card = $('rCard'), mine = ++cardSeq; // only the latest card change may finish
     var apply = function () {
       $('rName').textContent = ex ? ex.name : 'No exercise for this round';
       runVideo(ex);
     };
-    if (first || REDUCE) { apply(); return; }
+    if (first || REDUCE) { card.classList.remove('out', 'enter'); apply(); return; }
     card.classList.add('out');
     setTimeout(function () {
+      if (mine !== cardSeq) return;
       card.classList.remove('out'); card.classList.add('enter');
       apply();
       void card.offsetWidth;
       card.classList.remove('enter');
     }, 220);
   }
-  function loadClip(p, ex) { p.loadVideoById({ videoId: ex.video, startSeconds: ex.start, endSeconds: ex.end }); p.mute(); }
+  function loadClip(p, ex) { clearVideoError($('rVideo')); p.loadVideoById({ videoId: ex.video, startSeconds: ex.start, endSeconds: ex.end }); p.mute(); }
   function runVideo(ex) {
     if (!rp) return;
     var box = $('rVideo');
@@ -1434,6 +1486,7 @@ button:disabled { opacity: .4; cursor: default; }
         playerVars: { start: mine.ex.start, end: mine.ex.end, autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1 },
         events: {
           onReady: function (e) { mine.ready = true; if (mine.ex) loadClip(e.target, mine.ex); },
+          onError: function () { if (rp === mine) videoError(box); },
           onStateChange: function (e) {
             if (e.data === YT.PlayerState.ENDED && mine.ex) { e.target.seekTo(mine.ex.start, true); e.target.playVideo(); }
           }

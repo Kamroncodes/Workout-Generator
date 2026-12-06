@@ -19,3 +19,9 @@ Design: colours come from bumper plates (red on, blue off, yellow get ready, gre
 - Template 1, "Upper Body": 3 warm-up slots (Dynamic-Stretch or Static-Stretch), then 8 main slots (Back, Upper-Body, Full-Body or Core, no stretches, at least 3 Upper-Body). No exercise repeats within a workout. Swap rerolls one slot and keeps the rules.
 - Template 2, "Full body": 3 warm-up slots (stretches), then 8 main slots (Full-Body, Upper-Body, Lower-Body, Core, Back or HIIT, no stretches), with at least 3 Full-Body, 1 Lower-Body, 1 Upper-Body and 1 Core.
 - When the library can't meet a minimum, the app shows just "Not enough exercises." (the user's choice). Swap enforces each minimum up to the number of matching exercises in the library.
+
+Robustness notes:
+- Saved exercises are validated on load (`cleanExercises`: 11-character YouTube ID, numbers for times, known tags). Unreadable data is copied to `repTimerExercisesBackup` before anything overwrites it.
+- Timers chain intervals from the previous end time (`enter(mode, startAt)`, `enterSeg(first, startAt)`), so after the app returns from the background they catch up to the right point without a burst of beeps.
+- YouTube `onError` shows "YouTube wouldn't play this clip here." over the player.
+- `package.json` overrides `tar` to ^8.1.3 (the Capacitor CLI pins a vulnerable 7.x; only used at build time).
