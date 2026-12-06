@@ -1581,8 +1581,18 @@ button:disabled { opacity: .4; cursor: default; }
 
   function buildSegs() {
     var tpl = tplById(workout.tpl), items = [];
+    var used = {};
+    workout.slots.forEach(function (id) { if (id) used[id] = true; });
     tpl.sections.forEach(function (sec, k) {
       var exs = sectionExercises(tpl, k), t = plan[sec.timer];
+      // More rounds than the template has slots: pull fresh exercises that fit this section
+      // and aren't already in the workout. Only when the library runs out does the list loop.
+      var extra = t.rounds - exs.length;
+      if (extra > 0) {
+        var pool = shuffle(exercises.filter(function (x) { return fits(x, sec) && !used[x.id]; })).slice(0, extra);
+        pool.forEach(function (x) { used[x.id] = true; });
+        exs = exs.concat(pool);
+      }
       for (var n = 0; n < t.rounds; n++) {
         items.push({ label: sec.run, n: n + 1, of: t.rounds, ex: exs.length ? exs[n % exs.length] : null, on: t.on, off: t.off });
       }
