@@ -1385,6 +1385,13 @@ button:disabled { opacity: .4; cursor: default; }
       { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 8, any: ['Full-Body', 'Upper-Body', 'Lower-Body', 'Core', 'Back', 'HIIT'], none: STRETCH,
         min: [{ tag: 'Full-Body', n: 3 }, { tag: 'Lower-Body', n: 1 }, { tag: 'Upper-Body', n: 1 }, { tag: 'Core', n: 1 }] }
     ]
+  }, {
+    id: 'mobility', name: 'Mobility', desc: '3 stretches, then 2 exercises, then 3 more stretches', color: 'var(--green)',
+    sections: [
+      { label: 'Stretches', run: 'Stretch', timer: 'warm', count: 3, any: STRETCH },
+      { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 2, any: ['Full-Body', 'Upper-Body', 'Lower-Body', 'Core', 'Back', 'HIIT'], none: STRETCH },
+      { label: 'More stretches', run: 'Stretch', timer: 'warm', count: 3, any: STRETCH }
+    ]
   }];
   var workout = null; // { tpl, slots: [exercise id or null] }
 
@@ -1532,10 +1539,17 @@ button:disabled { opacity: .4; cursor: default; }
   }
   function showPlan() {
     Object.keys(PLAN_INPUTS).forEach(function (id) { var k = PLAN_INPUTS[id]; $(id).value = plan[k[0]][k[1]]; });
-    var w = plan.warm.rounds * (plan.warm.on + plan.warm.off);
-    var e = plan.ex.rounds * plan.ex.on + (plan.ex.rounds - 1) * plan.ex.off;
-    $('warmTotal').textContent = 'Warm-up length ' + mmss(w);
-    $('exTotal').textContent = 'Exercises ' + mmss(e) + ', whole workout ' + mmss(w + e);
+    // Totals follow the template's sections (a template can use the same timer twice).
+    var secs = workout ? tplById(workout.tpl).sections : [{ timer: 'warm' }, { timer: 'ex' }];
+    var w = 0, e = 0;
+    secs.forEach(function (sc) {
+      var t = plan[sc.timer], d = t.rounds * (t.on + t.off);
+      if (sc.timer === 'warm') w += d; else e += d;
+    });
+    var last = plan[secs[secs.length - 1].timer];
+    var lastIsEx = secs[secs.length - 1].timer === 'ex';
+    $('warmTotal').textContent = 'Warm-up length ' + mmss(w - (lastIsEx ? 0 : last.off));
+    $('exTotal').textContent = 'Exercises ' + mmss(e - (lastIsEx ? last.off : 0)) + ', whole workout ' + mmss(w + e - last.off);
   }
   function readPlanInput(input) {
     var k = PLAN_INPUTS[input.id];
