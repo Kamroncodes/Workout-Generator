@@ -479,7 +479,8 @@ button:disabled { opacity: .4; cursor: default; }
 
 <script>
 (function () {
-  var READY_SECONDS = 3;
+  var READY_SECONDS = 3;       // standalone timer
+  var RUN_READY_SECONDS = 10;  // workout: time for the first clip to load
   var CIRC = 2 * Math.PI * 90;
   var REDUCE = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var $ = function (id) { return document.getElementById(id); };
@@ -529,7 +530,7 @@ button:disabled { opacity: .4; cursor: default; }
     var cues = [];
     if (kind === 'on') { cues.push([start, 1000, 450]); if (ms >= 4000) cues.push([start + ms / 2, 1320, 140]); }
     else if (kind === 'off') cues.push([start, 520, 350]);
-    if (kind === 'ready') { for (var k = 0; k * 1000 < ms; k++) cues.push([start + k * 1000, 700, 120]); }
+    if (kind === 'ready') { for (var k = Math.min(3, Math.floor(ms / 1000)); k >= 1; k--) cues.push([start + ms - k * 1000, 700, 120]); }
     else if (ms > 3500) { cues.push([start + ms - 3000, 700, 120], [start + ms - 2000, 700, 120], [start + ms - 1000, 700, 120]); }
     cues.forEach(function (c) { if (c[0] >= now - 30) tone(c[0], c[1], c[2]); });
   }
@@ -1444,7 +1445,7 @@ button:disabled { opacity: .4; cursor: default; }
     });
     var segs = [];
     if (!items.length) return segs;
-    segs.push({ kind: 'ready', ms: READY_SECONDS * 1000, item: items[0] });
+    segs.push({ kind: 'ready', ms: RUN_READY_SECONDS * 1000, item: items[0] });
     items.forEach(function (it, k) {
       segs.push({ kind: 'on', ms: it.on * 1000, item: it, after: items[k + 1] || null });
       if (k < items.length - 1 && it.off > 0) segs.push({ kind: 'off', ms: it.off * 1000, item: items[k + 1] });
