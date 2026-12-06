@@ -486,19 +486,49 @@ button:disabled { opacity: .4; cursor: default; }
   function mmss(sec) { var m = Math.floor(sec / 60), r = sec % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
 
   // ---- sound, haptics, screen wake (audio only starts after a tap) ----
-  var audio = null, wakeLock = null;
-  function beep(freq, ms) {
+  // Beeps are scheduled ahead on the audio clock, which keeps time even when the app is in the
+  // background and its own timers are slowed or paused. Pause, skip and stop cancel and reschedule.
+  var audio = null, wakeLock = null, tones = [];
+  function ensureAudio() {
     try {
       if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
       if (audio.state === 'suspended') audio.resume();
-      var o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, audio.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.4, audio.currentTime + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + ms / 1000);
-      o.connect(g); g.connect(audio.destination);
-      o.start(); o.stop(audio.currentTime + ms / 1000 + 0.02);
     } catch (e) {}
+    return audio;
+  }
+  function tone(atMs, freq, ms) { // atMs is a Date.now() time
+    var a = ensureAudio();
+    if (!a) return;
+    try {
+      var t = a.currentTime + Math.max(0, (atMs - Date.now()) / 1000);
+      var o = a.createOscillator(), g = a.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+      o.connect(g); g.connect(a.destination);
+      o.start(t); o.stop(t + ms / 1000 + 0.02);
+      var item = { o: o, g: g };
+      tones.push(item);
+      o.onended = function () { var i = tones.indexOf(item); if (i !== -1) tones.splice(i, 1); };
+    } catch (e) {}
+  }
+  function beep(freq, ms) { tone(Date.now(), freq, ms); }
+  function cancelTones() {
+    tones.forEach(function (x) { try { x.g.disconnect(); x.o.disconnect(); } catch (e) {} });
+    tones = [];
+  }
+  // The cues for one interval: start tone, halfway tone on long work intervals, 3-2-1 countdown.
+  function intervalCues(kind, start, ms, now) {
+    var cues = [];
+    if (kind === 'on') { cues.push([start, 1000, 450]); if (ms >= 4000) cues.push([start + ms / 2, 1320, 140]); }
+    else if (kind === 'off') cues.push([start, 520, 350]);
+    if (kind === 'ready') { for (var k = 0; k * 1000 < ms; k++) cues.push([start + k * 1000, 700, 120]); }
+    else if (ms > 3500) { cues.push([start + ms - 3000, 700, 120], [start + ms - 2000, 700, 120], [start + ms - 1000, 700, 120]); }
+    cues.forEach(function (c) { if (c[0] >= now - 30) tone(c[0], c[1], c[2]); });
+  }
+  function doneCues(at, now) {
+    [[0, 1000, 200], [280, 1000, 200], [560, 1400, 500]].forEach(function (c) { if (at + c[0] >= now - 30) tone(at + c[0], c[1], c[2]); });
   }
   function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
   var NATIVE = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
@@ -514,8 +544,35 @@ button:disabled { opacity: .4; cursor: default; }
       } else if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
     } catch (e) {}
   }
+  // Android: a foreground service (with a "workout in progress" notification) stops the system from
+  // freezing the app, so scheduled beeps still play with the app in the background or the screen off.
+  var bgChannel = false, bgOnNow = false;
+  function bgOn(title) {
+    if (!NATIVE || !Plugins.ForegroundService || bgOnNow) return;
+    bgOnNow = true;
+    var F = Plugins.ForegroundService;
+    var chan = bgChannel ? Promise.resolve() : F.createNotificationChannel({
+      id: 'workout', name: 'Workout in progress', description: 'Shown while a timer is running', importance: 2
+    }).then(function () { bgChannel = true; });
+    chan.then(function () { return F.checkPermissions(); })
+      .then(function (p) { if (p && p.display === 'prompt') return F.requestPermissions(); })
+      .catch(function () {})
+      .then(function () {
+        if (!bgOnNow) return;
+        return F.startForegroundService({
+          id: 7, title: title, body: 'The timer keeps beeping in the background.',
+          smallIcon: 'ic_stat_workout', serviceType: 2 /* media playback */, notificationChannelId: 'workout', silent: true
+        });
+      })
+      .catch(function () {});
+  }
+  function bgOff() {
+    if (!NATIVE || !Plugins.ForegroundService || !bgOnNow) return;
+    bgOnNow = false;
+    Plugins.ForegroundService.stopForegroundService().catch(function () {});
+  }
   function doneSound() {
-    beep(1000, 200); setTimeout(function () { beep(1000, 200); }, 280); setTimeout(function () { beep(1400, 500); }, 560);
+    doneCues(Date.now(), Date.now());
     buzz([200, 100, 200, 100, 400]);
   }
 
@@ -634,9 +691,26 @@ button:disabled { opacity: .4; cursor: default; }
     s.mode = mode;
     var secs = mode === 'ready' ? READY_SECONDS : (mode === 'on' ? c.on : c.off);
     s.totalMs = secs * 1000; s.endAt = startAt + s.totalMs; s.lastShown = null; s.halfDone = false;
-    if (s.endAt <= now) return;
-    if (mode === 'on') { beep(1000, 450); buzz(200); }
-    else if (mode === 'off') { beep(520, 350); buzz([80, 60, 80]); }
+    if (s.endAt <= now || document.hidden) return;
+    if (mode === 'on') buzz(200);
+    else if (mode === 'off') buzz([80, 60, 80]);
+  }
+  // Schedule every remaining beep of the standalone timer from where it is now.
+  function scheduleTimer() {
+    cancelTones();
+    if (!s.running) return;
+    var c = cfg(), now = Date.now(), mode = s.mode, round = s.round, start = s.endAt - s.totalMs;
+    for (;;) {
+      var ms = (mode === 'ready' ? READY_SECONDS : (mode === 'on' ? c.on : c.off)) * 1000;
+      intervalCues(mode, start, ms, now);
+      start += ms;
+      if (mode === 'ready') mode = 'on';
+      else if (mode === 'on') {
+        if (round >= c.rounds) break;
+        if (c.off > 0) mode = 'off'; else round++;
+      } else { round++; mode = 'on'; }
+    }
+    doneCues(start, now);
   }
   function advance(startAt) {
     var c = cfg();
@@ -648,8 +722,9 @@ button:disabled { opacity: .4; cursor: default; }
   }
   function finish() {
     s.mode = 'done'; s.running = false; s.totalMs = 1; s.remainMs = 0;
-    clearInterval(timerId); timerId = null; keepAwake(false);
-    doneSound(); render(0);
+    clearInterval(timerId); timerId = null; keepAwake(false); bgOff();
+    buzz([200, 100, 200, 100, 400]);
+    render(0);
   }
   function tick() {
     if (!s.running) return;
@@ -657,36 +732,32 @@ button:disabled { opacity: .4; cursor: default; }
     while (s.running && s.endAt <= now) advance(s.endAt);
     if (!s.running) return;
     var ms = s.endAt - now;
-    if (s.mode === 'on' && !s.halfDone && s.totalMs >= 4000 && ms <= s.totalMs / 2) { s.halfDone = true; beep(1320, 140); buzz(60); }
-    var secs = Math.ceil(ms / 1000);
-    if (secs !== s.lastShown) {
-      s.lastShown = secs;
-      if (secs <= 3 && secs >= 1 && s.totalMs > 3500 || s.mode === 'ready') beep(700, 120);
-    }
+    if (s.mode === 'on' && !s.halfDone && s.totalMs >= 4000 && ms <= s.totalMs / 2) { s.halfDone = true; buzz(60); }
     render(ms);
   }
   function start() {
     if (s.mode === 'idle' || s.mode === 'done') { s.round = 1; enter('ready'); }
     else s.endAt = Date.now() + s.remainMs;
-    s.running = true; keepAwake(true);
+    s.running = true; keepAwake(true); bgOn('Timer running');
+    scheduleTimer();
     if (!timerId) timerId = setInterval(tick, 100);
     tick();
   }
   function pause() {
     s.remainMs = Math.max(0, s.endAt - Date.now());
-    s.running = false; keepAwake(false);
+    s.running = false; keepAwake(false); cancelTones(); bgOff();
     render(s.remainMs);
   }
   els.start.addEventListener('click', function () { s.running ? pause() : start(); });
-  els.reset.addEventListener('click', function () { clearInterval(timerId); timerId = null; keepAwake(false); setIdle(); });
+  els.reset.addEventListener('click', function () { clearInterval(timerId); timerId = null; keepAwake(false); cancelTones(); bgOff(); setIdle(); });
   els.skip.addEventListener('click', function () {
     if (s.mode === 'idle' || s.mode === 'done') return;
     var wasRunning = s.running;
     s.running = true;
     advance();
-    if (s.mode === 'done') return;
+    if (s.mode === 'done') { cancelTones(); doneSound(); return; }
     if (!wasRunning) { s.running = false; s.remainMs = s.totalMs; render(s.remainMs); }
-    else tick();
+    else { scheduleTimer(); tick(); }
   });
   document.querySelectorAll('#settings .stepper button').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -1067,7 +1138,15 @@ button:disabled { opacity: .4; cursor: default; }
       var edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn'; edit.textContent = 'Edit';
       edit.addEventListener('click', function () { openForm(ex); });
       var del = document.createElement('button'); del.type = 'button'; del.className = 'btn danger'; del.textContent = 'Delete';
+      // First tap asks for confirmation; a second tap within 3 seconds deletes.
+      var armed = null;
       del.addEventListener('click', function () {
+        if (!armed) {
+          del.textContent = 'Tap again to delete';
+          armed = setTimeout(function () { armed = null; del.textContent = 'Delete'; }, 3000);
+          return;
+        }
+        clearTimeout(armed);
         exercises = exercises.filter(function (x) { return x.id !== ex.id; });
         saveEx(); renderEx();
       });
@@ -1371,12 +1450,15 @@ button:disabled { opacity: .4; cursor: default; }
     rp = { player: null, ready: false, loading: false, ex: null, poll: null };
     $('rVideo').innerHTML = '';
     if (!segs.length) return runDone();
+    ensureAudio();
     enterSeg(true);
-    keepAwake(true);
+    keepAwake(true); bgOn('Workout in progress');
+    scheduleRun();
     r.timer = setInterval(runTick, 100);
   }
   function stopRun() {
-    if (r) { clearInterval(r.timer); clearTimeout(r.confirmEnd); r = null; keepAwake(false); }
+    cancelTones();
+    if (r) { clearInterval(r.timer); clearTimeout(r.confirmEnd); r = null; keepAwake(false); bgOff(); }
     if (rp) {
       clearInterval(rp.poll);
       try { if (rp.player && rp.player.destroy) rp.player.destroy(); } catch (e) {}
@@ -1391,9 +1473,9 @@ button:disabled { opacity: .4; cursor: default; }
     startAt = startAt || now;
     r.endAt = startAt + g.ms; r.remainMs = g.ms; r.lastShown = null; r.halfDone = false;
     var passed = r.endAt <= now;
-    if (!passed) {
-      if (g.kind === 'on') { beep(1000, 450); buzz(200); }
-      else if (g.kind === 'off') { beep(520, 350); buzz([80, 60, 80]); }
+    if (!passed && !document.hidden) {
+      if (g.kind === 'on') buzz(200);
+      else if (g.kind === 'off') buzz([80, 60, 80]);
     }
     var ex = g.item.ex;
     if (ex !== r.cardEx) { r.cardEx = ex; showCard(ex, first || passed || startAt < now - 1000); }
@@ -1404,10 +1486,21 @@ button:disabled { opacity: .4; cursor: default; }
     if (r.i >= r.segs.length) return runDone();
     enterSeg(false, startAt);
   }
+  // Schedule every remaining beep of the workout from where it is now.
+  function scheduleRun() {
+    cancelTones();
+    if (!r || !r.running || r.done) return;
+    var now = Date.now(), start = r.endAt - r.segs[r.i].ms;
+    for (var k = r.i; k < r.segs.length; k++) {
+      intervalCues(r.segs[k].kind, start, r.segs[k].ms, now);
+      start += r.segs[k].ms;
+    }
+    doneCues(start, now);
+  }
   function runDone() {
     if (r) { clearInterval(r.timer); r.running = false; r.done = true; }
-    keepAwake(false);
-    doneSound();
+    keepAwake(false); bgOff();
+    if (!document.hidden) buzz([200, 100, 200, 100, 400]);
     setPhaseColor('done');
     $('rPhase').textContent = 'Done';
     $('rTime').textContent = '0';
@@ -1424,12 +1517,7 @@ button:disabled { opacity: .4; cursor: default; }
     if (!r || !r.running) return;
     var ms = r.endAt - now;
     var g = r.segs[r.i];
-    if (g.kind === 'on' && !r.halfDone && g.ms >= 4000 && ms <= g.ms / 2) { r.halfDone = true; beep(1320, 140); buzz(60); }
-    var secs = Math.ceil(ms / 1000);
-    if (secs !== r.lastShown) {
-      r.lastShown = secs;
-      if (secs <= 3 && secs >= 1 && g.ms > 3500 || g.kind === 'ready') beep(700, 120);
-    }
+    if (g.kind === 'on' && !r.halfDone && g.ms >= 4000 && ms <= g.ms / 2) { r.halfDone = true; buzz(60); }
     runRender(ms);
   }
   function runRender(ms) {
@@ -1502,10 +1590,11 @@ button:disabled { opacity: .4; cursor: default; }
   $('rPause').addEventListener('click', function () {
     if (!r || r.done) { goHome(); return; }
     if (r.running) {
-      r.remainMs = Math.max(0, r.endAt - Date.now()); r.running = false; keepAwake(false);
+      r.remainMs = Math.max(0, r.endAt - Date.now()); r.running = false; keepAwake(false); cancelTones(); bgOff();
       runRender(r.remainMs);
     } else {
-      r.endAt = Date.now() + r.remainMs; r.running = true; keepAwake(true);
+      r.endAt = Date.now() + r.remainMs; r.running = true; keepAwake(true); bgOn('Workout in progress');
+      scheduleRun();
       runTick();
     }
   });
@@ -1513,8 +1602,10 @@ button:disabled { opacity: .4; cursor: default; }
     if (!r || r.done) return;
     var wasRunning = r.running;
     runAdvance();
-    if (!r || r.done) return;
+    if (!r) return;
+    if (r.done) { cancelTones(); doneSound(); return; }
     if (!wasRunning) { r.remainMs = r.segs[r.i].ms; runRender(r.remainMs); }
+    else scheduleRun();
   });
   // Back during a workout needs a second tap, so a stray touch doesn't end it.
   $('rBack').addEventListener('click', function () {

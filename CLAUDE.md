@@ -22,6 +22,9 @@ Design: colours come from bumper plates (red on, blue off, yellow get ready, gre
 
 Robustness notes:
 - Saved exercises are validated on load (`cleanExercises`: 11-character YouTube ID, numbers for times, known tags). Unreadable data is copied to `repTimerExercisesBackup` before anything overwrites it.
+- Beeps are scheduled ahead on the Web Audio clock (`intervalCues`, `doneCues`, `scheduleRun`, `scheduleTimer`) whenever a timer starts, resumes or skips, and cancelled (`cancelTones`) on pause, reset or leaving. Ticks only redraw and vibrate. On Android, `bgOn`/`bgOff` start and stop a foreground service (`@capawesome-team/capacitor-android-foreground-service`, type mediaPlayback, low-importance "workout" channel, icon `ic_stat_workout`) so the app isn't frozen in the background; the plugin also holds a partial wake lock.
+- Delete in the Exercises list needs a second tap within 3 seconds.
 - Timers chain intervals from the previous end time (`enter(mode, startAt)`, `enterSeg(first, startAt)`), so after the app returns from the background they catch up to the right point without a burst of beeps.
 - YouTube `onError` shows "YouTube wouldn't play this clip here." over the player.
+- The workflow's actions are pinned to commit hashes (version in a comment).
 - `package.json` overrides `tar` to ^8.1.3 (the Capacitor CLI pins a vulnerable 7.x; only used at build time).

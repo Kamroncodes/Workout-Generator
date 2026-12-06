@@ -17,6 +17,8 @@ The app moves one step at a time, sliding from screen to screen:
 5. **Exercise timer:** 40 s on, 20 s off by default, with one round per exercise.
 6. **Workout:** runs the warm-up, then the exercises, without stopping. Under the countdown ring, the current exercise plays as a muted, looping clip, and the card slides to the next exercise during each rest.
 
+On Android, the timer keeps beeping with the app in the background or the screen off, and shows a "Workout in progress" notification while it runs.
+
 The standalone **Timer** and the **Exercises** library (add, edit and delete exercises, each linked to a YouTube clip, and filter by type) are still available from the home screen.
 
 Settings, exercises and the last workout are saved on the device.
