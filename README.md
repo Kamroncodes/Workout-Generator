@@ -6,11 +6,18 @@ You keep a library of exercises, each linked to a short YouTube clip that demons
 
 ## Current features
 
-- **Workout generator (the default tab):** pick a template and get a random workout from your exercise library, with a Swap button on each slot. Template 1, "Upper Body": 3 warm-up stretches, then 8 main exercises with at least 3 upper-body ones.
-- **Interval timer:** on and off intervals with a set number of rounds (40 s on, 20 s off and 8 rounds by default), a 3-second get-ready countdown, a beep at the halfway point, and beeps and vibration at each change. The screen stays awake while the timer runs.
-- **Exercise library:** add, edit and delete exercises (tap Preview to watch the clip muted and on loop, right in the list), each with a YouTube clip and its start and end times, and filter them by type (Upper-Body, Lower-Body, Core, Back, HIIT, Full-Body, Dynamic-Stretch, Static-Stretch). The app comes with a starter set of 53 exercises.
+The app moves one step at a time, sliding from screen to screen:
 
-Settings and exercises are saved on the device.
+1. **Home:** a big Generate button, plus small links to the Timer and Exercises screens.
+2. **Pick a template:** Template 1, "Upper body", is 3 warm-up stretches, then 8 exercises with at least 3 upper-body ones.
+3. **Your workout:** a random workout from your exercise library. You can preview any exercise's clip, swap one exercise, or reshuffle the whole list.
+4. **Warm-up timer:** 50 s on, 10 s off by default, with one round per warm-up.
+5. **Exercise timer:** 40 s on, 20 s off by default, with one round per exercise.
+6. **Workout:** runs the warm-up, then the exercises, without stopping. Under the countdown ring, the current exercise plays as a muted, looping clip, and the card slides to the next exercise during each rest.
+
+The standalone **Timer** and the **Exercises** library (add, edit and delete exercises, each linked to a YouTube clip, and filter by type) are still available from the home screen.
+
+Settings, exercises and the last workout are saved on the device.
 
 ## Status
 
