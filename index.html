@@ -120,7 +120,9 @@ button:disabled { opacity: .4; cursor: default; }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
 .view { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 .view[hidden] { display: none; }
-#exView { overflow-y: auto; }
+#exView, #genView { overflow-y: auto; }
+.slot { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.section-head { font: 700 20px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; margin: 8px 0 0; }
 .ex-list { display: flex; flex-direction: column; gap: 10px; }
 .ex-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .ex-name { font: 700 24px/1.1 var(--font-display); letter-spacing: .02em; margin: 0; }
@@ -144,6 +146,7 @@ button:disabled { opacity: .4; cursor: default; }
 .field-row .field { flex: 1; }
 .hint { font-size: 13px; color: var(--muted); font-weight: 400; }
 .err { font-size: 14px; color: var(--on); min-height: 18px; }
+#genNote:empty { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
   height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line);
@@ -170,11 +173,22 @@ button:disabled { opacity: .4; cursor: default; }
   </header>
 
   <nav class="tabs" role="tablist">
-    <button type="button" role="tab" id="tabTimer" aria-selected="true">Timer</button>
+    <button type="button" role="tab" id="tabGen" aria-selected="true">Generator</button>
+    <button type="button" role="tab" id="tabTimer" aria-selected="false">Timer</button>
     <button type="button" role="tab" id="tabEx" aria-selected="false">Exercises</button>
   </nav>
 
-  <div class="view" id="timerView">
+  <div class="view" id="genView">
+    <div class="field">
+      <span id="tplLabel">Template</span>
+      <div class="chips" id="tplPick" role="group" aria-labelledby="tplLabel"></div>
+    </div>
+    <div class="ex-actions"><button type="button" class="btn primary" id="genBtn">Generate workout</button></div>
+    <div class="err" id="genNote" role="status"></div>
+    <div class="ex-list" id="genList"></div>
+  </div>
+
+  <div class="view" id="timerView" hidden>
   <section class="dial" aria-live="off">
     <svg viewBox="0 0 200 200" aria-hidden="true">
       <circle class="track" cx="100" cy="100" r="90"/>
@@ -469,14 +483,16 @@ button:disabled { opacity: .4; cursor: default; }
   setIdle();
 
   // ---- tabs ----
+  var VIEWS = { gen: ['tabGen', 'genView'], timer: ['tabTimer', 'timerView'], ex: ['tabEx', 'exView'] };
   function showTab(which) {
-    var ex = which === 'ex';
-    if (!ex) closePreview();
-    $('timerView').hidden = ex;
-    $('exView').hidden = !ex;
-    $('tabTimer').setAttribute('aria-selected', String(!ex));
-    $('tabEx').setAttribute('aria-selected', String(ex));
+    closePreview();
+    Object.keys(VIEWS).forEach(function (k) {
+      $(VIEWS[k][1]).hidden = k !== which;
+      $(VIEWS[k][0]).setAttribute('aria-selected', String(k === which));
+    });
+    if (which === 'gen') renderGen();
   }
+  $('tabGen').addEventListener('click', function () { showTab('gen'); });
   $('tabTimer').addEventListener('click', function () { showTab('timer'); });
   $('tabEx').addEventListener('click', function () { showTab('ex'); });
 
@@ -768,20 +784,6 @@ button:disabled { opacity: .4; cursor: default; }
       list.appendChild(p); return;
     }
     shown.forEach(function (ex) {
-      var card = document.createElement('article'); card.className = 'ex-card';
-      var h = document.createElement('h2'); h.className = 'ex-name'; h.textContent = ex.name;
-      var tagRow = document.createElement('div'); tagRow.className = 'tag-row';
-      (ex.tags || []).forEach(function (t) {
-        var sp = document.createElement('span'); sp.className = 'tag'; sp.textContent = t; tagRow.appendChild(sp);
-      });
-      var meta = document.createElement('div'); meta.className = 'ex-meta';
-      meta.textContent = 'Clip ' + fmtTime(ex.start) + ' to ' + fmtTime(ex.end) + ' (' + (ex.end - ex.start) + ' sec)';
-      var acts = document.createElement('div'); acts.className = 'ex-actions';
-      var watch = document.createElement('a'); watch.className = 'btn primary';
-      watch.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(ex.video) + '&t=' + ex.start + 's';
-      watch.target = '_blank'; watch.rel = 'noopener'; watch.textContent = 'Watch clip';
-      var prevBtn = document.createElement('button'); prevBtn.type = 'button'; prevBtn.className = 'btn'; prevBtn.textContent = 'Preview';
-      prevBtn.addEventListener('click', function () { openPreview(ex, card, acts, prevBtn); });
       var edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn'; edit.textContent = 'Edit';
       edit.addEventListener('click', function () { openForm(ex); });
       var del = document.createElement('button'); del.type = 'button'; del.className = 'btn danger'; del.textContent = 'Delete';
@@ -789,12 +791,33 @@ button:disabled { opacity: .4; cursor: default; }
         exercises = exercises.filter(function (x) { return x.id !== ex.id; });
         saveEx(); renderEx();
       });
-      acts.appendChild(prevBtn); acts.appendChild(watch); acts.appendChild(edit); acts.appendChild(del);
-      card.appendChild(h);
-      if ((ex.tags || []).length) card.appendChild(tagRow);
-      card.appendChild(meta); card.appendChild(acts);
-      list.appendChild(card);
+      list.appendChild(buildCard(ex, null, [edit, del]));
     });
+  }
+
+  // One exercise card: optional slot label, name, tags, clip info, Preview + Watch clip + extra buttons.
+  function buildCard(ex, label, buttons) {
+    var card = document.createElement('article'); card.className = 'ex-card';
+    if (label) { var lb = document.createElement('div'); lb.className = 'slot'; lb.textContent = label; card.appendChild(lb); }
+    var h = document.createElement('h2'); h.className = 'ex-name'; h.textContent = ex.name;
+    var tagRow = document.createElement('div'); tagRow.className = 'tag-row';
+    (ex.tags || []).forEach(function (t) {
+      var sp = document.createElement('span'); sp.className = 'tag'; sp.textContent = t; tagRow.appendChild(sp);
+    });
+    var meta = document.createElement('div'); meta.className = 'ex-meta';
+    meta.textContent = 'Clip ' + fmtTime(ex.start) + ' to ' + fmtTime(ex.end) + ' (' + (ex.end - ex.start) + ' sec)';
+    var acts = document.createElement('div'); acts.className = 'ex-actions';
+    var prevBtn = document.createElement('button'); prevBtn.type = 'button'; prevBtn.className = 'btn'; prevBtn.textContent = 'Preview';
+    prevBtn.addEventListener('click', function () { openPreview(ex, card, acts, prevBtn); });
+    var watch = document.createElement('a'); watch.className = 'btn primary';
+    watch.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(ex.video) + '&t=' + ex.start + 's';
+    watch.target = '_blank'; watch.rel = 'noopener'; watch.textContent = 'Watch clip';
+    acts.appendChild(prevBtn); acts.appendChild(watch);
+    (buttons || []).forEach(function (b) { acts.appendChild(b); });
+    card.appendChild(h);
+    if ((ex.tags || []).length) card.appendChild(tagRow);
+    card.appendChild(meta); card.appendChild(acts);
+    return card;
   }
 
   function makeChip(label, pressed, onClick) {
@@ -858,8 +881,144 @@ button:disabled { opacity: .4; cursor: default; }
     saveEx(); closeForm(); renderEx();
   });
 
+  // ---- workout generator ----
+  var STRETCH = ['Dynamic-Stretch', 'Static-Stretch'];
+  var TEMPLATES = [{
+    id: 'upper', name: 'Upper Body',
+    sections: [
+      { label: 'Warm-up', count: 3, any: STRETCH },
+      { label: 'Main', count: 8, any: ['Back', 'Upper-Body', 'Full-Body', 'Core'], none: STRETCH, min: [{ tag: 'Upper-Body', n: 3 }] }
+    ]
+  }];
+  var workout = null; // { tpl, slots: [exercise id or null] }
+  var genTpl = TEMPLATES[0].id;
+
+  function hasTag(ex, t) { return (ex.tags || []).indexOf(t) !== -1; }
+  function hasAny(ex, tags) { return tags.some(function (t) { return hasTag(ex, t); }); }
+  function fits(ex, sec) { return hasAny(ex, sec.any) && !(sec.none && hasAny(ex, sec.none)); }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function byId(id) { return exercises.filter(function (x) { return x.id === id; })[0] || null; }
+  function tplById(id) { return TEMPLATES.filter(function (t) { return t.id === id; })[0] || TEMPLATES[0]; }
+  function sectionAt(tpl, i) {
+    var start = 0;
+    for (var k = 0; k < tpl.sections.length; k++) {
+      var sec = tpl.sections[k];
+      if (i < start + sec.count) return { sec: sec, start: start };
+      start += sec.count;
+    }
+    return null;
+  }
+
+  function generate(tpl) {
+    var used = {}, ids = [];
+    tpl.sections.forEach(function (sec) {
+      var pool = exercises.filter(function (x) { return fits(x, sec) && !used[x.id]; });
+      var picked = [];
+      (sec.min || []).forEach(function (m) {
+        var have = picked.filter(function (x) { return hasTag(x, m.tag); }).length;
+        var cand = shuffle(pool.filter(function (x) { return hasTag(x, m.tag) && picked.indexOf(x) === -1; }));
+        picked = picked.concat(cand.slice(0, Math.max(0, m.n - have)));
+      });
+      var rest = shuffle(pool.filter(function (x) { return picked.indexOf(x) === -1; }));
+      picked = shuffle(picked.concat(rest).slice(0, sec.count));
+      picked.forEach(function (x) { used[x.id] = true; });
+      for (var i = 0; i < sec.count; i++) ids.push(picked[i] ? picked[i].id : null);
+    });
+    return ids;
+  }
+
+  // Warn when the library can't fill every slot or meet a minimum.
+  function shortfall(tpl, slots) {
+    var notes = [];
+    if (slots.some(function (id) { return !id || !byId(id); })) notes.push('Some slots are empty: add more exercises with the right tags in the Exercises tab.');
+    var start = 0;
+    tpl.sections.forEach(function (sec) {
+      var exs = slots.slice(start, start + sec.count).map(byId).filter(Boolean);
+      (sec.min || []).forEach(function (m) {
+        var have = exs.filter(function (x) { return hasTag(x, m.tag); }).length;
+        if (have < m.n) notes.push(sec.label + ' has ' + have + ' ' + m.tag + ' exercises; the template asks for at least ' + m.n + '.');
+      });
+      start += sec.count;
+    });
+    return notes.join(' ');
+  }
+
+  function swapSlot(i) {
+    var tpl = tplById(workout.tpl), loc = sectionAt(tpl, i), sec = loc.sec;
+    var used = {};
+    workout.slots.forEach(function (id, k) { if (id && k !== i) used[id] = true; });
+    var pool = exercises.filter(function (x) { return fits(x, sec) && !used[x.id] && x.id !== workout.slots[i]; });
+    var others = workout.slots.slice(loc.start, loc.start + sec.count)
+      .filter(function (id, k) { return loc.start + k !== i; }).map(byId).filter(Boolean);
+    (sec.min || []).forEach(function (m) {
+      var have = others.filter(function (x) { return hasTag(x, m.tag); }).length;
+      if (have < m.n) pool = pool.filter(function (x) { return hasTag(x, m.tag); });
+    });
+    if (!pool.length) { $('genNote').textContent = 'No other exercises fit slot ' + (i + 1) + '.'; return; }
+    workout.slots[i] = pool[Math.floor(Math.random() * pool.length)].id;
+    saveWorkout(); renderGen();
+    $('genNote').textContent = shortfall(tpl, workout.slots);
+  }
+
+  function saveWorkout() { try { localStorage.setItem('repTimerWorkout', JSON.stringify(workout)); } catch (e) {} }
+  function loadWorkout() {
+    try { workout = JSON.parse(localStorage.getItem('repTimerWorkout') || 'null'); } catch (e) { workout = null; }
+    if (workout && (!workout.slots || !TEMPLATES.some(function (t) { return t.id === workout.tpl; }))) workout = null;
+    if (workout) genTpl = workout.tpl;
+  }
+
+  function renderGen() {
+    closePreview();
+    var pick = $('tplPick'); pick.innerHTML = '';
+    TEMPLATES.forEach(function (t) {
+      pick.appendChild(makeChip(t.name, genTpl === t.id, function () {
+        genTpl = t.id; $('genNote').textContent = ''; renderGen();
+      }));
+    });
+    var list = $('genList'); list.innerHTML = '';
+    var current = workout && workout.tpl === genTpl;
+    $('genBtn').textContent = current ? 'Generate new workout' : 'Generate workout';
+    if (!current) {
+      var p = document.createElement('p'); p.className = 'empty';
+      p.textContent = 'Pick a template and tap Generate workout.';
+      list.appendChild(p); return;
+    }
+    var tpl = tplById(workout.tpl), i = 0;
+    tpl.sections.forEach(function (sec) {
+      var head = document.createElement('h2'); head.className = 'section-head'; head.textContent = sec.label;
+      list.appendChild(head);
+      for (var k = 0; k < sec.count; k++, i++) {
+        (function (idx) {
+          var swap = document.createElement('button'); swap.type = 'button'; swap.className = 'btn'; swap.textContent = 'Swap';
+          swap.addEventListener('click', function () { swapSlot(idx); });
+          var label = 'Slot ' + (idx + 1);
+          var ex = byId(workout.slots[idx]);
+          if (ex) { list.appendChild(buildCard(ex, label, [swap])); return; }
+          var card = document.createElement('article'); card.className = 'ex-card';
+          var lb = document.createElement('div'); lb.className = 'slot'; lb.textContent = label;
+          var msg = document.createElement('div'); msg.className = 'ex-meta'; msg.textContent = 'No exercise in this slot.';
+          var acts = document.createElement('div'); acts.className = 'ex-actions'; acts.appendChild(swap);
+          card.appendChild(lb); card.appendChild(msg); card.appendChild(acts);
+          list.appendChild(card);
+        })(i);
+      }
+    });
+  }
+
+  $('genBtn').addEventListener('click', function () {
+    var tpl = tplById(genTpl);
+    workout = { tpl: tpl.id, slots: generate(tpl) };
+    saveWorkout(); renderGen();
+    $('genNote').textContent = shortfall(tpl, workout.slots);
+  });
+
   loadEx();
   renderEx();
+  loadWorkout();
+  showTab('gen');
 })();
 </script>
 </body>
