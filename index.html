@@ -495,10 +495,17 @@ button:disabled { opacity: .4; cursor: default; }
   // ---- sound, haptics, screen wake (audio only starts after a tap) ----
   // Beeps are scheduled ahead on the audio clock, which keeps time even when the app is in the
   // background and its own timers are slowed or paused. Pause, skip and stop cancel and reschedule.
-  var audio = null, wakeLock = null, tones = [];
+  var audio = null, audioOut = null, wakeLock = null, tones = [];
   function ensureAudio() {
     try {
-      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (!audio) {
+        audio = new (window.AudioContext || window.webkitAudioContext)();
+        // Louder cues: every tone goes through a boost, then a limiter so the boost doesn't distort.
+        var lim = audio.createDynamicsCompressor();
+        lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.05;
+        audioOut = audio.createGain(); audioOut.gain.value = 2;
+        audioOut.connect(lim); lim.connect(audio.destination);
+      }
       if (audio.state === 'suspended') audio.resume();
     } catch (e) {}
     return audio;
@@ -511,9 +518,9 @@ button:disabled { opacity: .4; cursor: default; }
       var o = a.createOscillator(), g = a.createGain();
       o.type = 'sine'; o.frequency.value = freq;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(1, t + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
-      o.connect(g); g.connect(a.destination);
+      o.connect(g); g.connect(audioOut || a.destination);
       o.start(t); o.stop(t + ms / 1000 + 0.02);
       var item = { o: o, g: g };
       tones.push(item);
@@ -525,10 +532,10 @@ button:disabled { opacity: .4; cursor: default; }
     tones.forEach(function (x) { try { x.g.disconnect(); x.o.disconnect(); } catch (e) {} });
     tones = [];
   }
-  // The cues for one interval: start tone, halfway tone on long work intervals, 3-2-1 countdown.
+  // The cues for one interval: start tone, two quick halfway tones on long work intervals, 3-2-1 countdown.
   function intervalCues(kind, start, ms, now) {
     var cues = [];
-    if (kind === 'on') { cues.push([start, 1000, 450]); if (ms >= 4000) cues.push([start + ms / 2, 1320, 140]); }
+    if (kind === 'on') { cues.push([start, 1000, 450]); if (ms >= 4000) cues.push([start + ms / 2, 1320, 100], [start + ms / 2 + 170, 1320, 100]); }
     else if (kind === 'off') cues.push([start, 520, 350]);
     if (kind === 'ready') { for (var k = Math.min(3, Math.floor(ms / 1000)); k >= 1; k--) cues.push([start + ms - k * 1000, 700, 120]); }
     else if (ms > 3500) { cues.push([start + ms - 3000, 700, 120], [start + ms - 2000, 700, 120], [start + ms - 1000, 700, 120]); }
@@ -739,7 +746,7 @@ button:disabled { opacity: .4; cursor: default; }
     while (s.running && s.endAt <= now) advance(s.endAt);
     if (!s.running) return;
     var ms = s.endAt - now;
-    if (s.mode === 'on' && !s.halfDone && s.totalMs >= 4000 && ms <= s.totalMs / 2) { s.halfDone = true; buzz(60); }
+    if (s.mode === 'on' && !s.halfDone && s.totalMs >= 4000 && ms <= s.totalMs / 2) { s.halfDone = true; buzz([60, 90, 60]); }
     render(ms);
   }
   function start() {
@@ -1789,7 +1796,7 @@ button:disabled { opacity: .4; cursor: default; }
     if (!r || !r.running) return;
     var ms = r.endAt - now;
     var g = r.segs[r.i];
-    if (g.kind === 'on' && !r.halfDone && g.ms >= 4000 && ms <= g.ms / 2) { r.halfDone = true; buzz(60); }
+    if (g.kind === 'on' && !r.halfDone && g.ms >= 4000 && ms <= g.ms / 2) { r.halfDone = true; buzz([60, 90, 60]); }
     runRender(ms);
   }
   function runRender(ms) {
