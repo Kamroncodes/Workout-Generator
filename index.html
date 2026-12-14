@@ -108,6 +108,9 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .tpl-name { font: 900 52px/1 var(--font-display); }
 .tpl-desc { font-size: 16px; opacity: .9; }
+.tpl.small { min-height: 0; padding: 18px 22px; }
+.tpl.small .tpl-name { font-size: 42px; }
+.rounds-fixed { font: 800 32px/1 var(--font-display); min-width: 3ch; text-align: right; }
 
 /* ---- workout list & exercise cards ---- */
 .head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -143,7 +146,7 @@ button:disabled { opacity: .4; cursor: default; }
 .settings { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px; }
 .row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; gap: 12px; }
 .row + .row { border-top: 1px solid var(--line); }
-.row label { font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.row label, .row .label { font-weight: 600; display: flex; align-items: center; gap: 10px; }
 .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .stepper { display: flex; align-items: center; gap: 8px; }
 .stepper button {
@@ -245,8 +248,17 @@ button:disabled { opacity: .4; cursor: default; }
   <!-- Templates -->
   <section class="screen" id="s-templates" aria-label="Templates">
     <div class="body">
-      <h1 class="title">Pick a template</h1>
+      <h1 class="title">Pick a workout</h1>
       <div class="ex-list" id="tplList"></div>
+    </div>
+    <footer class="foot"><button type="button" class="back" data-back>Back</button></footer>
+  </section>
+
+  <!-- Time -->
+  <section class="screen" id="s-time" aria-label="Workout length">
+    <div class="body">
+      <h1 class="title" id="timeTitle">How long?</h1>
+      <div class="ex-list" id="timeList"></div>
     </div>
     <footer class="foot"><button type="button" class="back" data-back>Back</button></footer>
   </section>
@@ -269,8 +281,8 @@ button:disabled { opacity: .4; cursor: default; }
   <!-- Warm-up timer -->
   <section class="screen" id="s-warm" aria-label="Warm-up timer">
     <div class="body">
-      <h1 class="title">Warm-up timer</h1>
-      <p class="sub">One round per warm-up stretch.</p>
+      <h1 class="title" id="warmHead">Warm-up timer</h1>
+      <p class="sub" id="warmSub">One round per warm-up stretch.</p>
       <div class="settings">
         <div class="row">
           <label for="warmOn"><span class="dot" style="background:var(--on)"></span>On</label>
@@ -291,13 +303,8 @@ button:disabled { opacity: .4; cursor: default; }
           </div>
         </div>
         <div class="row">
-          <label for="warmRounds"><span class="dot" style="background:var(--muted)"></span>Rounds</label>
-          <div class="stepper">
-            <button type="button" data-plan-step="-1" data-for="warmRounds" aria-label="Fewer rounds">&minus;</button>
-            <input id="warmRounds" type="number" inputmode="numeric" min="1" max="99" value="3">
-            <button type="button" data-plan-step="1" data-for="warmRounds" aria-label="More rounds">+</button>
-            <span class="unit"></span>
-          </div>
+          <span class="label"><span class="dot" style="background:var(--muted)"></span>Rounds</span>
+          <span class="rounds-fixed" id="warmRounds"></span>
         </div>
       </div>
       <p class="total" id="warmTotal"></p>
@@ -331,13 +338,8 @@ button:disabled { opacity: .4; cursor: default; }
           </div>
         </div>
         <div class="row">
-          <label for="exRounds"><span class="dot" style="background:var(--muted)"></span>Rounds</label>
-          <div class="stepper">
-            <button type="button" data-plan-step="-1" data-for="exRounds" aria-label="Fewer rounds">&minus;</button>
-            <input id="exRounds" type="number" inputmode="numeric" min="1" max="99" value="8">
-            <button type="button" data-plan-step="1" data-for="exRounds" aria-label="More rounds">+</button>
-            <span class="unit"></span>
-          </div>
+          <span class="label"><span class="dot" style="background:var(--muted)"></span>Rounds</span>
+          <span class="rounds-fixed" id="exRounds"></span>
         </div>
       </div>
       <p class="total" id="exTotal"></p>
@@ -633,6 +635,7 @@ button:disabled { opacity: .4; cursor: default; }
   function onEnter(id) {
     if (id === 'timer' && !s.running) render(s.mode === 'done' ? 0 : s.remainMs);
     if (id === 'templates') renderTemplates();
+    else if (id === 'time') renderTimes();
     else if (id === 'workout') renderGen();
     else if (id === 'library') renderEx();
   }
@@ -1456,138 +1459,187 @@ button:disabled { opacity: .4; cursor: default; }
   });
 
   // ===================== generator =====================
+  // Workouts follow the "Workout Generator Rules" sheet: pick a type, then a time.
+  // Every slot asks for one tag (one exercise per slot). Main exercises are shuffled; stretch
+  // blocks keep their order (Mobility: dynamic first, then static; cool-down ends static).
+  // When the library has nothing left for a slot's tag, a random exercise (or stretch, for a
+  // stretch slot) stands in.
   var STRETCH = ['Dynamic-Stretch', 'Static-Stretch'];
-  // Each section: count, any (needs one of these tags), none (excluded tags), min ([{ tag, n }]),
-  // timer ('warm' or 'ex': which timer settings its rounds use), run (label on the workout screen).
-  var TEMPLATES = [{
-    id: 'upper', name: 'Upper body', desc: '3 warm-up stretches, then 8 exercises with at least 3 for the upper body', color: 'var(--red)',
-    sections: [
-      { label: 'Warm-up', run: 'Warm-up', timer: 'warm', count: 3, any: STRETCH },
-      { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 8, any: ['Back', 'Upper-Body', 'Full-Body', 'Core'], none: STRETCH, min: [{ tag: 'Upper-Body', n: 3 }] }
-    ]
+  var TAG_LABEL = { S: 'Stretch', 'Dynamic-Stretch': 'Dynamic stretch', 'Static-Stretch': 'Static stretch', any: 'Any exercise',
+    'Full-Body': 'Full body', 'Upper-Body': 'Upper body', 'Lower-Body': 'Lower body', Core: 'Core', Back: 'Back', HIIT: 'HIIT' };
+  function rep(list) { // rep([['Core', 2], ['Back', 1]]) -> ['Core', 'Core', 'Back']
+    var out = [];
+    list.forEach(function (p) { for (var i = 0; i < p[1]; i++) out.push(p[0]); });
+    return out;
+  }
+  function warm(n) { return { label: 'Warm-up', run: 'Warm-up', timer: 'warm', kind: 'stretch', slots: rep([['S', n]]) }; }
+  function main(list) { return { label: 'Exercises', run: 'Exercise', timer: 'ex', kind: 'ex', shuffle: true, slots: rep(list) }; }
+  function circuit(times, list) {
+    return { label: 'Circuit ×' + times, run: 'Exercise', timer: 'ex', kind: 'ex', shuffle: true, repeat: times, slots: rep(list) };
+  }
+  function finisher(n) { return { label: 'Finisher', run: 'Finisher', timer: 'ex', kind: 'ex', slots: rep([['HIIT', n]]) }; }
+  function stretches(label, list) { return { label: label, run: 'Stretch', timer: 'warm', kind: 'stretch', slots: rep(list) }; }
+  function mobility(first, n, last) {
+    return [stretches('Stretches', first), { label: 'Exercises', run: 'Exercise', timer: 'ex', kind: 'ex', slots: rep([['any', n]]) },
+      stretches('Cool-down stretches', last)];
+  }
+  var D = 'Dynamic-Stretch', T = 'Static-Stretch';
+  var TYPES = [{
+    id: 'full', name: 'Full body', desc: 'Every body part, from quick sessions to circuits', color: 'var(--blue)',
+    times: {
+      10: [warm(3), main([['Full-Body', 2], ['Upper-Body', 2], ['Core', 1], ['Lower-Body', 2], ['Back', 1]])],
+      15: [warm(3), main([['Full-Body', 2], ['Upper-Body', 3], ['Lower-Body', 3], ['Core', 2], ['Back', 2]])],
+      20: [warm(4), main([['Full-Body', 3], ['Upper-Body', 3], ['Core', 3], ['Lower-Body', 3], ['Back', 3], ['HIIT', 1]])],
+      25: [warm(4), circuit(2, [['Full-Body', 2], ['Upper-Body', 2], ['Core', 2], ['Lower-Body', 1], ['Back', 2]]), finisher(3)],
+      30: [warm(5), circuit(3, [['Full-Body', 1], ['Upper-Body', 2], ['Core', 2], ['Lower-Body', 1], ['Back', 2]]), finisher(1)]
+    }
   }, {
-    id: 'full', name: 'Full body', desc: '3 warm-up stretches, then 8 exercises with at least 3 full-body moves', color: 'var(--blue)',
-    sections: [
-      { label: 'Warm-up', run: 'Warm-up', timer: 'warm', count: 3, any: STRETCH },
-      { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 8, any: ['Full-Body', 'Upper-Body', 'Lower-Body', 'Core', 'Back', 'HIIT'], none: STRETCH,
-        min: [{ tag: 'Full-Body', n: 3 }, { tag: 'Lower-Body', n: 1 }, { tag: 'Upper-Body', n: 1 }, { tag: 'Core', n: 1 }] }
-    ]
+    id: 'mobility', name: 'Mobility', desc: 'Stretches, a few exercises, then a cool-down', color: 'var(--green)',
+    times: {
+      10: mobility([['S', 3]], 2, [['S', 3]]),
+      15: mobility([[D, 5], [T, 1]], 4, [[D, 3], [T, 2]]),
+      20: mobility([[D, 5], [T, 2]], 6, [[D, 4], [T, 3]]),
+      25: mobility([[D, 6], [T, 3]], 8, [[D, 4], [T, 4]]),
+      30: mobility([[D, 6], [T, 5]], 10, [[D, 4], [T, 5]])
+    }
   }, {
-    id: 'mobility', name: 'Mobility', desc: '3 stretches, then 2 exercises, then 3 more stretches', color: 'var(--green)',
-    sections: [
-      { label: 'Stretches', run: 'Stretch', timer: 'warm', count: 3, any: STRETCH },
-      { label: 'Exercises', run: 'Exercise', timer: 'ex', count: 2, any: ['Full-Body', 'Upper-Body', 'Lower-Body', 'Core', 'Back', 'HIIT'], none: STRETCH },
-      { label: 'More stretches', run: 'Stretch', timer: 'warm', count: 3, any: STRETCH }
-    ]
-  }, {
-    id: 'headtotoe', name: 'Head to toe', desc: '3 warm-up stretches, then 2 each of lower body, core, back, upper body and full body', color: 'var(--red-dark)',
-    sections: [
-      { label: 'Warm-up', run: 'Warm-up', timer: 'warm', count: 3, any: STRETCH },
-      { label: 'Lower body', run: 'Lower body', timer: 'ex', count: 2, any: ['Lower-Body'], none: STRETCH },
-      { label: 'Core', run: 'Core', timer: 'ex', count: 2, any: ['Core'], none: STRETCH },
-      { label: 'Back', run: 'Back', timer: 'ex', count: 2, any: ['Back'], none: STRETCH },
-      { label: 'Upper body', run: 'Upper body', timer: 'ex', count: 2, any: ['Upper-Body'], none: STRETCH },
-      { label: 'Full body', run: 'Full body', timer: 'ex', count: 2, any: ['Full-Body'], none: STRETCH }
-    ]
+    id: 'upper', name: 'Upper body', desc: 'Upper body and back, with core and full-body moves', color: 'var(--red)',
+    times: {
+      10: [warm(3), main([['Upper-Body', 3], ['Back', 2], ['Full-Body', 2], ['Core', 1]])],
+      15: [warm(3), main([['Upper-Body', 5], ['Back', 2], ['Full-Body', 2], ['Core', 2], ['HIIT', 1]])],
+      20: [warm(4), main([['Upper-Body', 6], ['Back', 3], ['Full-Body', 2], ['Core', 3], ['HIIT', 2]])],
+      25: [warm(5), main([['Upper-Body', 7], ['Back', 4], ['Full-Body', 3], ['Core', 4], ['HIIT', 2]])],
+      30: [warm(5), main([['Upper-Body', 8], ['Back', 5], ['Full-Body', 4], ['Core', 5], ['HIIT', 2], ['any', 1]])]
+    }
   }];
-  var workout = null; // { tpl, slots: [exercise id or null] }
+  var MINUTES = [10, 15, 20, 25, 30];
+  var pickedType = null;
+  var workout = null; // { type, mins, slots: [exercise id or null], want: [tag per slot] }
 
   function hasTag(ex, t) { return (ex.tags || []).indexOf(t) !== -1; }
   function hasAny(ex, tags) { return tags.some(function (t) { return hasTag(ex, t); }); }
-  function fits(ex, sec) { return hasAny(ex, sec.any) && !(sec.none && hasAny(ex, sec.none)); }
+  function isStretch(ex) { return hasAny(ex, STRETCH); }
+  function ofKind(ex, kind) { return kind === 'stretch' ? isStretch(ex) : !isStretch(ex); }
+  // Strict fit: the right kind and, unless the slot takes anything of its kind, the slot's tag.
+  function fitsSlot(ex, kind, want) { return ofKind(ex, kind) && (want === 'S' || want === 'any' || hasTag(ex, want)); }
   function shuffle(a) {
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   }
   function byId(id) { return exercises.filter(function (x) { return x.id === id; })[0] || null; }
-  function tplById(id) { return TEMPLATES.filter(function (t) { return t.id === id; })[0] || TEMPLATES[0]; }
-  function sectionAt(tpl, i) {
+  function typeById(id) { return TYPES.filter(function (t) { return t.id === id; })[0] || null; }
+  function sectionsOf(w) { var t = typeById(w.type); return t ? t.times[w.mins] : null; }
+  function slotCount(secs) { return secs.reduce(function (a, sec) { return a + sec.slots.length; }, 0); }
+  function sectionAt(secs, i) {
     var start = 0;
-    for (var k = 0; k < tpl.sections.length; k++) {
-      var sec = tpl.sections[k];
-      if (i < start + sec.count) return { sec: sec, start: start };
-      start += sec.count;
+    for (var k = 0; k < secs.length; k++) {
+      if (i < start + secs[k].slots.length) return { sec: secs[k], start: start };
+      start += secs[k].slots.length;
     }
     return null;
   }
-  function sectionExercises(tpl, k) {
-    var start = 0;
-    for (var j = 0; j < k; j++) start += tpl.sections[j].count;
-    return workout.slots.slice(start, start + tpl.sections[k].count).map(byId).filter(Boolean);
+  function planDesc(secs) {
+    return secs.map(function (sec) {
+      var n = sec.slots.length;
+      if (sec.kind === 'stretch') return n + (n === 1 ? ' stretch' : ' stretches');
+      if (sec.repeat) return n + ' exercises ×' + sec.repeat;
+      if (sec.label === 'Finisher') return n + ' HIIT';
+      return n + (n === 1 ? ' exercise' : ' exercises');
+    }).join(' · ');
   }
 
-  function generate(tpl) {
-    var used = {}, ids = [];
-    tpl.sections.forEach(function (sec) {
-      var pool = exercises.filter(function (x) { return fits(x, sec) && !used[x.id]; });
-      var picked = [];
-      (sec.min || []).forEach(function (m) {
-        var have = picked.filter(function (x) { return hasTag(x, m.tag); }).length;
-        var cand = shuffle(pool.filter(function (x) { return hasTag(x, m.tag) && picked.indexOf(x) === -1; }));
-        picked = picked.concat(cand.slice(0, Math.max(0, m.n - have)));
+  // One try at filling every slot: the slot with the fewest matching exercises left goes first,
+  // so scarce tags (HIIT, static stretches) aren't used up by slots that had other options.
+  function fillOnce(pos) {
+    var used = {}, ids = new Array(pos.length), stand = 0, empty = 0;
+    var todo = pos.map(function (p, i) { return i; });
+    while (todo.length) {
+      var best = -1, bestCand = null;
+      shuffle(todo).forEach(function (i) {
+        var cand = exercises.filter(function (x) { return !used[x.id] && fitsSlot(x, pos[i].kind, pos[i].want); });
+        if (bestCand === null || cand.length < bestCand.length) { best = i; bestCand = cand; }
       });
-      var rest = shuffle(pool.filter(function (x) { return picked.indexOf(x) === -1; }));
-      picked = shuffle(picked.concat(rest).slice(0, sec.count));
-      picked.forEach(function (x) { used[x.id] = true; });
-      for (var i = 0; i < sec.count; i++) ids.push(picked[i] ? picked[i].id : null);
-    });
-    return ids;
+      todo.splice(todo.indexOf(best), 1);
+      var pickFrom = bestCand;
+      if (!pickFrom.length) {
+        pickFrom = exercises.filter(function (x) { return !used[x.id] && ofKind(x, pos[best].kind); });
+        if (pickFrom.length) stand++;
+      }
+      if (!pickFrom.length) { ids[best] = null; empty++; continue; }
+      var x = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      used[x.id] = true; ids[best] = x.id;
+    }
+    return { ids: ids, score: empty * 1000 + stand };
   }
-  function shortfall(tpl, slots) {
-    if (slots.some(function (id) { return !id || !byId(id); })) return 'Not enough exercises.';
-    var start = 0, short = false;
-    tpl.sections.forEach(function (sec) {
-      var exs = slots.slice(start, start + sec.count).map(byId).filter(Boolean);
-      (sec.min || []).forEach(function (m) {
-        if (exs.filter(function (x) { return hasTag(x, m.tag); }).length < m.n) short = true;
-      });
-      start += sec.count;
+  function generate(secs) {
+    var pos = [];
+    secs.forEach(function (sec) { sec.slots.forEach(function (w) { pos.push({ kind: sec.kind, want: w }); }); });
+    var best = null;
+    for (var t = 0; t < 12; t++) {
+      var r = fillOnce(pos);
+      if (!best || r.score < best.score) best = r;
+      if (best.score === 0) break;
+    }
+    // Shuffle the main exercises (with the tag each one fills); stretch blocks keep their order.
+    var slots = [], want = [], start = 0;
+    secs.forEach(function (sec) {
+      var pairs = sec.slots.map(function (w, k) { return { id: best.ids[start + k], want: w }; });
+      if (sec.shuffle) shuffle(pairs);
+      pairs.forEach(function (p) { slots.push(p.id); want.push(p.want); });
+      start += sec.slots.length;
     });
-    return short ? 'Not enough exercises.' : '';
+    return { slots: slots, want: want };
+  }
+  function shortfall(slots) {
+    return slots.some(function (id) { return !id || !byId(id); }) ? 'Not enough exercises.' : '';
   }
   function swapSlot(i) {
-    var tpl = tplById(workout.tpl), loc = sectionAt(tpl, i), sec = loc.sec;
+    var loc = sectionAt(sectionsOf(workout), i), kind = loc.sec.kind, want = workout.want[i];
     var used = {};
-    workout.slots.forEach(function (id, k) { if (id && k !== i) used[id] = true; });
-    var pool = exercises.filter(function (x) { return fits(x, sec) && !used[x.id] && x.id !== workout.slots[i]; });
-    var others = workout.slots.slice(loc.start, loc.start + sec.count)
-      .filter(function (id, k) { return loc.start + k !== i; }).map(byId).filter(Boolean);
-    (sec.min || []).forEach(function (m) {
-      var have = others.filter(function (x) { return hasTag(x, m.tag); }).length;
-      // Keep the minimum, capped at how many exercises in the library have that tag.
-      var inLibrary = exercises.filter(function (x) { return fits(x, sec) && hasTag(x, m.tag); }).length;
-      if (have < Math.min(m.n, inLibrary)) pool = pool.filter(function (x) { return hasTag(x, m.tag); });
-    });
+    workout.slots.forEach(function (id) { if (id) used[id] = true; });
+    var pool = exercises.filter(function (x) { return !used[x.id] && fitsSlot(x, kind, want); });
+    if (!pool.length) pool = exercises.filter(function (x) { return !used[x.id] && ofKind(x, kind); });
     if (!pool.length) { $('genNote').textContent = 'Not enough exercises.'; return; }
     workout.slots[i] = pool[Math.floor(Math.random() * pool.length)].id;
     saveWorkout(); renderGen();
-    $('genNote').textContent = shortfall(tpl, workout.slots);
+    $('genNote').textContent = shortfall(workout.slots);
   }
   function saveWorkout() { try { localStorage.setItem('repTimerWorkout', JSON.stringify(workout)); } catch (e) {} }
   function loadWorkout() {
     try { workout = JSON.parse(localStorage.getItem('repTimerWorkout') || 'null'); } catch (e) { workout = null; }
-    if (workout && (!Array.isArray(workout.slots) || !TEMPLATES.some(function (t) { return t.id === workout.tpl; }))) workout = null;
-    if (workout) {
-      var size = tplById(workout.tpl).sections.reduce(function (a, sec) { return a + sec.count; }, 0);
-      if (workout.slots.length !== size) workout = null;
-    }
+    if (!workout || typeof workout !== 'object' || !Array.isArray(workout.slots) || !Array.isArray(workout.want)) { workout = null; return; }
+    var secs = sectionsOf(workout);
+    if (!secs || workout.slots.length !== slotCount(secs) || workout.want.length !== workout.slots.length) workout = null;
   }
-  function newWorkout(tplId) {
-    var tpl = tplById(tplId);
-    workout = { tpl: tpl.id, slots: generate(tpl) };
+  function newWorkout(typeId, mins) {
+    var secs = typeById(typeId).times[mins], g = generate(secs);
+    workout = { type: typeId, mins: mins, slots: g.slots, want: g.want };
     saveWorkout();
-    $('genNote').textContent = shortfall(tpl, workout.slots);
+    $('genNote').textContent = shortfall(workout.slots);
   }
 
+  function choiceCard(name, desc, color, small) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'tpl' + (small ? ' small' : '');
+    if (color) b.style.background = color;
+    var n = document.createElement('span'); n.className = 'tpl-name'; n.textContent = name;
+    var d = document.createElement('span'); d.className = 'tpl-desc'; d.textContent = desc;
+    b.appendChild(n); b.appendChild(d);
+    return b;
+  }
   function renderTemplates() {
     var list = $('tplList'); list.innerHTML = '';
-    TEMPLATES.forEach(function (t) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'tpl';
-      if (t.color) b.style.background = t.color;
-      var n = document.createElement('span'); n.className = 'tpl-name'; n.textContent = t.name;
-      var d = document.createElement('span'); d.className = 'tpl-desc'; d.textContent = t.desc;
-      b.appendChild(n); b.appendChild(d);
-      b.addEventListener('click', function () { newWorkout(t.id); go('workout'); });
+    TYPES.forEach(function (t) {
+      var b = choiceCard(t.name, t.desc, t.color);
+      b.addEventListener('click', function () { pickedType = t.id; go('time'); });
+      list.appendChild(b);
+    });
+  }
+  function renderTimes() {
+    var t = typeById(pickedType) || TYPES[0], list = $('timeList'); list.innerHTML = '';
+    $('timeTitle').textContent = t.name;
+    MINUTES.forEach(function (m) {
+      var b = choiceCard(m + ' min', planDesc(t.times[m]), t.color, true);
+      b.addEventListener('click', function () { newWorkout(t.id, m); go('workout'); });
       list.appendChild(b);
     });
   }
@@ -1596,17 +1648,18 @@ button:disabled { opacity: .4; cursor: default; }
     closePreview();
     var list = $('genList'); list.innerHTML = '';
     if (!workout) return;
-    var tpl = tplById(workout.tpl), i = 0;
-    $('wTitle').textContent = tpl.name;
-    tpl.sections.forEach(function (sec) {
+    var secs = sectionsOf(workout), i = 0;
+    $('wTitle').textContent = typeById(workout.type).name + ' · ' + workout.mins + ' min';
+    secs.forEach(function (sec) {
       var head = document.createElement('h2'); head.className = 'section-head'; head.textContent = sec.label;
       list.appendChild(head);
-      for (var k = 0; k < sec.count; k++, i++) {
+      for (var k = 0; k < sec.slots.length; k++, i++) {
         (function (idx) {
           var swap = iconBtn('shuffle', 'Swap');
           swap.addEventListener('click', function () { swapSlot(idx); });
-          var label = 'Slot ' + (idx + 1);
-          var ex = byId(workout.slots[idx]);
+          var want = workout.want[idx], ex = byId(workout.slots[idx]);
+          var label = TAG_LABEL[want] || want;
+          if (ex && !fitsSlot(ex, sec.kind, want)) label += ' (stand-in)';
           if (ex) { list.appendChild(buildCard(ex, label, [swap], true)); return; }
           var card = document.createElement('article'); card.className = 'ex-card';
           var lb = document.createElement('div'); lb.className = 'slot'; lb.textContent = label;
@@ -1618,11 +1671,12 @@ button:disabled { opacity: .4; cursor: default; }
       }
     });
   }
-  $('reshuffle').addEventListener('click', function () { newWorkout(workout ? workout.tpl : TEMPLATES[0].id); renderGen(); });
+  $('reshuffle').addEventListener('click', function () { if (workout) { newWorkout(workout.type, workout.mins); renderGen(); } });
 
   // ===================== timer setup (warm-up, exercises) =====================
-  var plan = { warm: { on: 50, off: 10, rounds: 3 }, ex: { on: 40, off: 20, rounds: 8 } };
-  var PLAN_INPUTS = { warmOn: ['warm', 'on'], warmOff: ['warm', 'off'], warmRounds: ['warm', 'rounds'], exOn: ['ex', 'on'], exOff: ['ex', 'off'], exRounds: ['ex', 'rounds'] };
+  // On/off times can be changed; rounds always come from the workout (one per slot, circuits repeated).
+  var plan = { warm: { on: 50, off: 10 }, ex: { on: 40, off: 20 } };
+  var PLAN_INPUTS = { warmOn: ['warm', 'on'], warmOff: ['warm', 'off'], exOn: ['ex', 'on'], exOff: ['ex', 'off'] };
   function loadPlan() {
     try {
       var p = JSON.parse(localStorage.getItem('repTimerPlan') || 'null');
@@ -1632,27 +1686,42 @@ button:disabled { opacity: .4; cursor: default; }
     } catch (e) {}
   }
   function savePlan() {
-    try { localStorage.setItem('repTimerPlan', JSON.stringify({ warm: { on: plan.warm.on, off: plan.warm.off }, ex: { on: plan.ex.on, off: plan.ex.off } })); } catch (e) {}
+    try { localStorage.setItem('repTimerPlan', JSON.stringify(plan)); } catch (e) {}
+  }
+  function roundsText(secs, timer) {
+    return secs.filter(function (sec) { return sec.timer === timer; }).map(function (sec) {
+      return sec.slots.length + (sec.repeat ? ' × ' + sec.repeat : '');
+    }).join(' + ') || '0';
+  }
+  // The workout's intervals in order, without exercises: [{ timer, on, off }].
+  function planItems(secs) {
+    var out = [];
+    secs.forEach(function (sec) {
+      var n = sec.slots.length * (sec.repeat || 1), t = plan[sec.timer];
+      for (var k = 0; k < n; k++) out.push({ timer: sec.timer, on: t.on, off: t.off });
+    });
+    return out;
   }
   function showPlan() {
     Object.keys(PLAN_INPUTS).forEach(function (id) { var k = PLAN_INPUTS[id]; $(id).value = plan[k[0]][k[1]]; });
-    // Totals follow the template's sections (a template can use the same timer twice).
-    var secs = workout ? tplById(workout.tpl).sections : [{ timer: 'warm' }, { timer: 'ex' }];
-    var w = 0, e = 0;
-    secs.forEach(function (sc) {
-      var t = plan[sc.timer], d = t.rounds * (t.on + t.off);
-      if (sc.timer === 'warm') w += d; else e += d;
+    if (!workout) return;
+    var secs = sectionsOf(workout), items = planItems(secs), w = 0, e = 0;
+    items.forEach(function (it, k) {
+      var d = it.on + (k < items.length - 1 ? it.off : 0);
+      if (it.timer === 'warm') w += d; else e += d;
     });
-    var last = plan[secs[secs.length - 1].timer];
-    var lastIsEx = secs[secs.length - 1].timer === 'ex';
-    $('warmTotal').textContent = 'Warm-up length ' + mmss(w - (lastIsEx ? 0 : last.off));
-    $('exTotal').textContent = 'Exercises ' + mmss(e - (lastIsEx ? last.off : 0)) + ', whole workout ' + mmss(w + e - last.off);
+    var mob = workout.type === 'mobility';
+    $('warmHead').textContent = mob ? 'Stretch timer' : 'Warm-up timer';
+    $('warmSub').textContent = mob ? 'One round per stretch, before and after the exercises.' : 'One round per warm-up stretch.';
+    $('warmRounds').textContent = roundsText(secs, 'warm');
+    $('exRounds').textContent = roundsText(secs, 'ex');
+    $('warmTotal').textContent = (mob ? 'Stretching ' : 'Warm-up length ') + mmss(w);
+    $('exTotal').textContent = 'Exercises ' + mmss(e) + ', whole workout ' + mmss(w + e);
   }
   function readPlanInput(input) {
     var k = PLAN_INPUTS[input.id];
-    var v = clamp(input.value, parseInt(input.min, 10), parseInt(input.max, 10), plan[k[0]][k[1]]);
-    plan[k[0]][k[1]] = v;
-    if (k[1] !== 'rounds') savePlan();
+    plan[k[0]][k[1]] = clamp(input.value, parseInt(input.min, 10), parseInt(input.max, 10), plan[k[0]][k[1]]);
+    savePlan();
     showPlan();
   }
   document.querySelectorAll('[data-plan-step]').forEach(function (b) {
@@ -1666,20 +1735,14 @@ button:disabled { opacity: .4; cursor: default; }
     $(id).addEventListener('change', function () { readPlanInput($(id)); });
     $(id).addEventListener('focus', function () { $(id).select(); });
   });
-  function roundsFromTemplate() {
-    var tpl = tplById(workout.tpl);
-    tpl.sections.forEach(function (sec) { plan[sec.timer].rounds = sec.count; });
-    showPlan();
-  }
   $('setTimers').addEventListener('click', function () {
     if (!workout) return;
-    roundsFromTemplate();
+    showPlan();
     go('warm');
   });
-  // Go skips the timer screens: saved on/off times, rounds from the template.
+  // Go skips the timer screens: saved on/off times, rounds from the workout.
   $('goRun').addEventListener('click', function () {
     if (!workout) return;
-    roundsFromTemplate();
     startRun(); go('run');
   });
   $('warmConfirm').addEventListener('click', function () { go('exset'); });
@@ -1691,21 +1754,15 @@ button:disabled { opacity: .4; cursor: default; }
   $('rBar').style.strokeDasharray = CIRC;
 
   function buildSegs() {
-    var tpl = tplById(workout.tpl), items = [];
-    var used = {};
-    workout.slots.forEach(function (id) { if (id) used[id] = true; });
-    tpl.sections.forEach(function (sec, k) {
-      var exs = sectionExercises(tpl, k), t = plan[sec.timer];
-      // More rounds than the template has slots: pull fresh exercises that fit this section
-      // and aren't already in the workout. Only when the library runs out does the list loop.
-      var extra = t.rounds - exs.length;
-      if (extra > 0) {
-        var pool = shuffle(exercises.filter(function (x) { return fits(x, sec) && !used[x.id]; })).slice(0, extra);
-        pool.forEach(function (x) { used[x.id] = true; });
-        exs = exs.concat(pool);
-      }
-      for (var n = 0; n < t.rounds; n++) {
-        items.push({ label: sec.run, n: n + 1, of: t.rounds, ex: exs.length ? exs[n % exs.length] : null, on: t.on, off: t.off });
+    var secs = sectionsOf(workout), items = [], start = 0;
+    secs.forEach(function (sec) {
+      var exs = workout.slots.slice(start, start + sec.slots.length).map(byId).filter(Boolean), t = plan[sec.timer];
+      start += sec.slots.length;
+      var times = sec.repeat || 1;
+      // A circuit runs the same exercises in the same order, once per round of the circuit.
+      for (var c = 0; c < times; c++) {
+        var label = times > 1 ? 'Circuit ' + (c + 1) + '/' + times + ' \u00b7 ' + sec.run : sec.run;
+        exs.forEach(function (ex, n) { items.push({ label: label, n: n + 1, of: exs.length, ex: ex, on: t.on, off: t.off }); });
       }
     });
     var segs = [];

@@ -9,13 +9,15 @@ You keep a library of exercises, each linked to a short YouTube clip that demons
 The app moves one step at a time, sliding from screen to screen:
 
 1. **Home:** a big Generate button, plus small links to the Timer and Exercises screens.
-2. **Pick a template:**
-   - **Upper body:** 3 warm-up stretches, then 8 exercises with at least 3 upper-body ones.
-   - **Full body:** 3 warm-up stretches, then 8 exercises with at least 3 full-body, 1 lower-body, 1 upper-body and 1 core.
-3. **Your workout:** a random workout from your exercise library. **Go** starts it right away with your saved timer settings. Each exercise has preview (video icon) and swap (shuffle icon) buttons, and at the bottom are **Reshuffle** and **Set timers**.
-4. **Warm-up timer:** 50 s on, 10 s off by default, with one round per warm-up.
-5. **Exercise timer:** 40 s on, 20 s off by default, with one round per exercise.
-6. **Workout:** runs the warm-up, then the exercises, without stopping. Under the countdown ring, the current exercise plays as a muted, looping clip, and the card slides to the next exercise during each rest.
+2. **Pick a workout:** Full body, Mobility or Upper body.
+3. **Pick a length:** 10, 15, 20, 25 or 30 minutes (rough guides). Each length has its own mix of stretches and tagged exercises:
+   - **Full body:** a warm-up, then a mix of full-body, upper-body, lower-body, core, back and HIIT exercises. 25 min is a 9-exercise circuit done twice, then 3 HIIT; 30 min is an 8-exercise circuit done three times, then 1 HIIT.
+   - **Mobility:** dynamic then static stretches, a few exercises, then cool-down stretches that end on static ones.
+   - **Upper body:** a warm-up, then mostly upper-body and back exercises with core, full-body and HIIT.
+   Each slot asks for one tag. If the library runs out of a tag, another exercise (or stretch) stands in.
+4. **Your workout:** **Go** starts it right away with your saved timer settings. Each exercise has preview (video icon) and swap (shuffle icon) buttons; a swap picks another exercise for the same tag. At the bottom are **Reshuffle** and **Set timers**.
+5. **Timers:** set on and off times for stretches (50 s on, 10 s off by default) and exercises (40 s on, 20 s off). Rounds come from the workout.
+6. **Workout:** runs every stretch and exercise in order (circuits repeat), without stopping. Under the countdown ring, the current exercise plays as a muted, looping clip, and the card slides to the next exercise during each rest.
 
 On Android, the timer keeps beeping with the app in the background or the screen off, and shows a "Workout in progress" notification while it runs.
 
