@@ -20,7 +20,7 @@ Each time is a list of sections. A section has `label`, `run` (run-screen label)
 - Swap picks another unused exercise for the same tag (stand-in if none).
 - Rounds can't be changed: the timer screens show them (one per slot, circuits multiplied) and only on/off times are editable.
 - `repTimerWorkout` is `{ type, mins, slots: [exercise id or null], want: [tag per slot] }`; anything else is dropped on load.
-- The library is short on Static-Stretch (7; Mobility 30 needs 10) and HIIT (4); the user plans to add more.
+- The library is short on HIIT (4; Static-Stretch has 15, and Mobility 30 needs 10); the user plans to add more.
 The workout run (`buildSegs`) is: get ready (10 s, `RUN_READY_SECONDS`, so the first clip can load; the standalone timer keeps 3 s), then on/off for each slot in order, with no pause between sections. Each rest shows the next exercise.
 Design: colours come from bumper plates (red on, blue off, yellow get ready, green done); Big Shoulders Display for titles and numbers, Barlow for everything else.
 
